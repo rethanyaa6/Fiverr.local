@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const P=window.FL_PROVIDERS, ALL=window.FL_AREAS, G=window.FL_GEO;
+const P=window.FL_PROVIDERS, ALL=window.FL_AREAS;
 const CITY={
  blr:{name:'Bengaluru',also:['bangalore','blr'],start:'Indiranagar'},
  mum:{name:'Mumbai',also:['bombay'],start:'Bandra'},
@@ -76,29 +76,14 @@ const reply=m=>m<60?`${m} min`:`${m/60} hr`;
 const initials=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
 
 /* ---------- map ---------- */
-const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:15,zoomControl:false,attributionControl:true}).setView(S.venue,12);
+const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:17,zoomControl:false,attributionControl:true}).setView(S.venue,12);
 L.control.zoom({position:'bottomright'}).addTo(map);
 map.attributionControl.setPrefix('');
-const ground=L.layerGroup().addTo(map);
-const MC={purple:'#8e5bb5',green:'#5a9e6f',yellow:'#d8ad28'};
-let drawn=null, credit='';
-function blob(c,ry,rx,color){const pts=[];for(let i=0;i<28;i++){const t=i/28*Math.PI*2,w=1+.16*Math.sin(3*t)+.1*Math.cos(5*t);pts.push([c[0]+ry*w*Math.sin(t),c[1]+rx*w*Math.cos(t)]);}
-  L.polygon(pts,{stroke:false,fillColor:color,fillOpacity:1,interactive:false}).addTo(ground);}
-const label=(ll,t)=>L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:'lbl',iconSize:[0,0],html:`<span>${t}</span>`})}).addTo(ground);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
+let drawn=null;
 function drawCity(){
   AREAS=ALL[S.city];
   if(drawn===S.city)return; drawn=S.city;
-  ground.clearLayers();
-  G[S.city].wards.forEach(r=>L.polygon(r,{color:'#dcdee2',weight:1,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(ground));
-  if(S.city==='blr'){
-    [[12.9830,77.6200,.0050,.0035],[13.0465,77.5925,.0060,.0055],[13.0093,77.5747,.0035,.0022],[12.9350,77.6680,.0075,.0170],[12.9420,77.7450,.0080,.0120],[12.9220,77.6410,.0035,.0045],[12.9050,77.6170,.0055,.0040],[12.8750,77.6000,.0040,.0040]].forEach(l=>blob([l[0],l[1]],l[2],l[3],'#c4ddf3'));
-    blob([12.9763,77.5929],.0065,.0060,'#e3ebdc');blob([12.9507,77.5848],.0055,.0065,'#e3ebdc');
-    G.blr.metro.filter(m=>MC[m.color]).forEach(m=>L.polyline(m.path,{color:MC[m.color],weight:3,opacity:.55,interactive:false}).addTo(ground));
-  }
-  Object.entries(AREAS).forEach(([n,ll])=>label(ll,n));
-  if(credit)map.attributionControl.removeAttribution(credit);
-  credit='Wards: DataMeet, CC BY-SA 2.5 IN'+(S.city==='blr'?' · Metro: namma-metro':'');
-  map.attributionControl.addAttribution(credit);
   $('iArea').innerHTML=Object.keys(AREAS).sort().map(a=>`<option>${a}</option>`).join('');
   const langs=[...new Set(P.filter(p=>p.city===S.city).flatMap(p=>p.langs))].filter(l=>l!=='English').sort();
   $('fLang').innerHTML='<option value="">Any</option>'+langs.map(l=>`<option>${l}</option>`).join('');

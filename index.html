@@ -89,19 +89,18 @@
       <tr><th>Layer</th><th>Used here</th><th>For a real product</th></tr>
       <tr><td>Screens</td><td>HTML, CSS, plain JavaScript</td><td>React or Next.js</td></tr>
       <tr><td>Map engine</td><td>Leaflet 1.9.4</td><td>Leaflet or MapLibre GL</td></tr>
-      <tr><td>Base map</td><td>Open ward boundaries from DataMeet, stored in the page. Not OpenStreetMap street tiles.</td><td>Street tiles from a map provider</td></tr>
+      <tr><td>Base map</td><td>OpenStreetMap street tiles, loaded live</td><td>Street tiles from a paid map provider</td></tr>
       <tr><td>Photos</td><td>Drawn placeholder faces and logos</td><td>Profile photos uploaded by each seller</td></tr>
       <tr><td>Data</td><td>A list of invented providers in <code>data.js</code></td><td>Database with location queries, such as Postgres with PostGIS</td></tr>
       <tr><td>Travel time</td><td>Estimate from straight-line distance</td><td>A routing service</td></tr>
       <tr><td>Booking</td><td>Simulated on screen</td><td>Accounts, calendar, payments held until the job is done</td></tr>
     </table>
-    <p class="fine">Ward shapes: DataMeet Municipal Spatial Data, CC BY-SA 2.5 India, simplified. Bengaluru metro lines: geohacker/namma-metro, MIT. Bengaluru lakes and parks are rough shapes for orientation.</p>
+    <p class="fine">Streets: © OpenStreetMap contributors. Day rates are invented, set to look plausible for each profession, city and level of experience.</p>
     <button class="primary" id="howClose" type="button">Close</button>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="geo.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>
