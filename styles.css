@@ -59,8 +59,6 @@ p.fine.pad{padding:0 16px}
 .pinbox{background:none;border:0}
 .pin{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:800;font-size:12.5px;line-height:1;padding:2px 10px 2px 2px;border-radius:99px;border:1.5px solid #fff;box-shadow:0 1px 4px #0002;font-variant-numeric:tabular-nums;cursor:pointer}
 .pin img{width:26px;height:26px;border-radius:50%;border:1.5px solid #fff;display:block}
-.pin.dot span,.pin.dot img{display:none}
-.pin.dot{width:10px;height:10px;padding:0;border-width:1px;box-shadow:none}
 .b0{background:var(--b0);color:#06351f}.b1{background:var(--b1);color:#04261a}.b2{background:var(--b2);color:#fff}
 .pin.b0:not(.sel):not(.booked){border-color:#4fb584}
 .sw.b0,.key.b0{box-shadow:inset 0 0 0 1px #4fb584}
@@ -73,9 +71,7 @@ li.more{padding:4px 16px 16px}
 .pin.low .name{bottom:auto;top:calc(100% + 6px)}
 .pin:hover .name,.pin.sel .name,.leaflet-marker-icon:focus .name{opacity:1}
 .pin.sel .name{font-size:10.5px}
-.pin.dot::after{content:'';position:absolute;inset:-7px;border-radius:50%}
 .all{border:0;background:none;padding:0;text-decoration:underline;font-weight:700}
-.pin.sel.dot{width:16px;height:16px}
 .you{width:20px;height:20px;border-radius:50%;background:var(--you);border:3px solid #fff;box-shadow:0 0 0 6px #2563eb33,0 2px 8px #0005;cursor:grab}
 #detail{position:absolute;top:12px;left:12px;bottom:12px;width:372px;z-index:1100;overflow-y:auto;background:#fff;border-radius:14px;box-shadow:0 6px 28px #0003;padding:18px 18px 24px;outline:0}
 .close{position:sticky;top:0;float:right;z-index:2;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px;line-height:1;padding:0;margin-left:8px}

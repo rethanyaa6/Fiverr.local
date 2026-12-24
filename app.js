@@ -101,7 +101,7 @@ const reply=m=>m<60?`${m} min`:`${m/60} hr`;
 const initials=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
 
 /* ---------- map ---------- */
-const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:17,zoomControl:false,attributionControl:true}).setView(S.venue,12);
+const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:18,zoomControl:false,attributionControl:true}).setView(S.venue,12);
 L.control.zoom({position:'bottomright'}).addTo(map);
 map.attributionControl.setPrefix('');
 const OSM='© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
@@ -125,22 +125,22 @@ const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. 
 you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';render();});
 
 const layer=L.layerGroup().addTo(map), marks={};
-const GAP=9; // clear space around each rate
+const GAP=4; // clear space around each pin
 function drawPins(){
   layer.clearLayers();for(const k in marks)delete marks[k];
   const c=cuts(), boxes=[];
   const v=map.latLngToContainerPoint(S.venue);boxes.push([v.x-14,v.y-14,v.x+14,v.y+14]);
-  const rank=p=>(p.id===sel?0:p.id===hover?1:isFree(p)?2:3);
+  const rank=p=>(p.id===sel?0:p.id===hover?3:isFree(p)?1:2); // hovered last, so it never pushes others away
   shown.slice().sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
     const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+48;
     const full=[pt.x-w/2-GAP,pt.y-16-GAP,pt.x+w/2+GAP,pt.y+16+GAP];
     const hits=a=>boxes.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]);
     const forced=p.id===sel||p.id===hover;
-    const mode=forced||(isFree(p)&&!hits(full))?'':'dot'; // crowded or booked people become small dots
-    if(mode!=='dot')boxes.push(full);
-    const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',mode,pt.y<56?'low':''].join(' ');
-    const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?2500:mode==='dot'?0:500,riseOnHover:true,riseOffset:3000,
-      icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span><em class="name">${p.name}${mode==='dot'?' · '+text:''}${isFree(p)?'':' · booked'}</em></div>`})}).addTo(layer);
+    if(!forced&&hits(full))return; // no room yet: this pin appears once you zoom in
+    if(p.id!==hover||p.id===sel)boxes.push(full);
+    const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',pt.y<56?'low':''].join(' ');
+    const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?2500:500,riseOnHover:true,riseOffset:3000,
+      icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span><em class="name">${p.name}${isFree(p)?'':' · booked'}</em></div>`})}).addTo(layer);
     m.on('click',()=>open(p.id));marks[p.id]=m;
   });
   const rows=[['b0','Lower',`under ${short(c[0])}`],['b1','Middle',`${short(c[0])} to under ${short(c[1])}`],['b2','Higher',`${short(c[1])} or more`],['off','Booked','not free that day']];
