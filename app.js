@@ -1,0 +1,296 @@
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const P=window.FL_PROVIDERS, ALL=window.FL_AREAS, G=window.FL_GEO;
+const CITY={
+ blr:{name:'Bengaluru',also:['bangalore','blr'],start:'Indiranagar'},
+ mum:{name:'Mumbai',also:['bombay'],start:'Bandra'},
+ del:{name:'Delhi',also:['new delhi','delhi ncr'],start:'Hauz Khas'},
+ hyd:{name:'Hyderabad',also:[],start:'Banjara Hills'},
+ che:{name:'Chennai',also:['madras'],start:'T. Nagar'},
+ pun:{name:'Pune',also:['poona'],start:'Koregaon Park'},
+ kol:{name:'Kolkata',also:['calcutta'],start:'Park Street'},
+ ahm:{name:'Ahmedabad',also:['amdavad'],start:'Navrangpura'},
+ jai:{name:'Jaipur',also:[],start:'C-Scheme'}};
+let AREAS=ALL.blr;
+
+/* ---------- drawn avatars (no real people) ---------- */
+const AV={};
+function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
+const SKIN=['#f1c7a3','#dca57c','#c68a62','#a86f4c','#8a5638'], HAIR=['#17120f','#2b1c14','#4a2e1f','#5b5b60'], TOP=['#2f6f8f','#b4533c','#6d5a9c','#3d7a57','#c08a2d','#44546a'], BG=['#fde7c7','#d7e8fb','#f8d8dd','#e4dcf7','#d9efe0','#fbe3d3'];
+function head(x,y,s,h){const pick=(a,n)=>a[(h>>>n)%a.length], hair=pick(HAIR,3), style=(h>>>7)%4;
+  const back=style===1?`<path d="M-17 2C-20 -26 20 -26 17 2L19 17H-19Z" fill="${hair}"/>`:style===2?`<circle cx="0" cy="-19" r="8" fill="${hair}"/>`:'';
+  const top=style===3?`<path d="M-14 -5C-18 -22 -4 -23 0 -20C10 -25 18 -15 14 -4C8 -13 -6 -9 -14 -5Z" fill="${hair}"/>`:`<path d="M-14 -3C-16 -23 16 -23 14 -3C9 -12 -8 -13 -14 -3Z" fill="${hair}"/>`;
+  return `<g transform="translate(${x} ${y}) scale(${s})">${back}<path d="M-24 40C-22 14 22 14 24 40Z" fill="${pick(TOP,11)}"/><rect x="-5" y="8" width="10" height="11" fill="${pick(SKIN,0)}"/><ellipse cx="0" cy="-2" rx="13" ry="15" fill="${pick(SKIN,0)}"/>${top}<circle cx="-5" cy="-1" r="1.6" fill="#222"/><circle cx="5" cy="-1" r="1.6" fill="#222"/><path d="M-4 6Q0 9 4 6" stroke="#222" stroke-width="1.3" fill="none"/></g>`;}
+function avatar(p){
+  if(AV[p.id])return AV[p.id];
+  const h=hash(p.id+p.name);
+  const art=`<rect width="64" height="64" fill="${BG[h%BG.length]}"/>${head(32,32,1.15,h)}`;
+  return AV[p.id]='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${art}</svg>`);
+}
+const face=p=>`<img class="av" src="${avatar(p)}" alt="">`;
+const PROF={photo:'Event photographer',video:'Videographer, same-day edit',dj:'DJ or live musician',coord:'Day-of coordinator',design:'Site-visit designer',consult:'Design consultant',arch:'Architect',print:'Print supervision'};
+const KIND={solo:'Solo freelancer',agency:'Agency',network:'Network'};
+const DAY=864e5;
+const today=new Date(); today.setHours(0,0,0,0);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays=n=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+n);
+const fmt=(d,o)=>d.toLocaleDateString('en-IN',o||{weekday:'short',day:'numeric',month:'short'});
+const money=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const short=n=>'₹'+(n>=1000?(Math.round(n/100)/10)+'k':n);
+
+const base={city:'blr',prof:'photo',types:['solo','agency','network'],offset:2,dur:'full',max:80000,km:15,free:false,instant:false,rating:0,lang:'',sort:'near',venue:ALL.blr.Indiranagar.slice(),area:'Indiranagar',bounds:null};
+let S=Object.assign({},base,{types:base.types.slice(),venue:base.venue.slice()});
+let limit=60, sel=null, hover=null, held=null, timer=null, shown=[];
+
+/* ---------- calculations ---------- */
+function km(a,b){const r=Math.PI/180,x=(b[0]-a[0])*r,y=(b[1]-a[1])*r;
+  const h=Math.sin(x/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(h));}
+const mins=d=>Math.max(5,Math.round(d*1.35/18*60/5)*5);
+const rate=p=>S.dur==='half'?p.halfRate:p.dayRate;
+const dist=p=>km(S.venue,[p.lat,p.lng]);
+const travel=p=>Math.round(Math.max(0,dist(p)-p.travelFree)*p.perKm*2/10)*10;
+const total=p=>rate(p)+travel(p);
+const isFree=(p,o=S.offset)=>!p.busy.includes(o);
+const nextFree=p=>{let o=S.offset+1;while(!isFree(p,o))o++;return addDays(o);};
+function cuts(){const a=P.filter(p=>p.city===S.city&&(S.prof==='all'||p.prof===S.prof)).map(rate).sort((x,y)=>x-y);
+  return [1,2].map(i=>Math.round(a[Math.floor(i*a.length/3)]/1000)*1000);}
+const band=(p,c)=>rate(p)<c[0]?0:rate(p)<c[1]?1:2;
+function passes(p,skip){
+  const d=dist(p);
+  if(p.city!==S.city)return false;
+  if(S.prof!=='all'&&p.prof!==S.prof)return false;
+  if(skip!=='type'&&!S.types.includes(p.kind))return false;
+  if(skip!=='km'&&d>S.km)return false;
+  if(d>p.travelKm)return false;
+  if(skip!=='max'&&total(p)>S.max)return false;
+  if(skip!=='free'&&S.free&&!isFree(p))return false;
+  if(S.instant&&!p.instant)return false;
+  if(p.rating<S.rating)return false;
+  if(S.lang&&!p.langs.includes(S.lang))return false;
+  if(S.bounds&&!S.bounds.contains([p.lat,p.lng]))return false;
+  return true;
+}
+const SORT={near:(a,b)=>dist(a)-dist(b),price:(a,b)=>total(a)-total(b),rating:(a,b)=>b.rating-a.rating||b.reviews-a.reviews,reply:(a,b)=>a.responds-b.responds||b.accept-a.accept};
+const reply=m=>m<60?`${m} min`:`${m/60} hr`;
+const initials=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
+
+/* ---------- map ---------- */
+const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:15,zoomControl:false,attributionControl:true}).setView(S.venue,12);
+L.control.zoom({position:'bottomright'}).addTo(map);
+map.attributionControl.setPrefix('');
+const ground=L.layerGroup().addTo(map);
+const MC={purple:'#8e5bb5',green:'#5a9e6f',yellow:'#d8ad28'};
+let drawn=null, credit='';
+function blob(c,ry,rx,color){const pts=[];for(let i=0;i<28;i++){const t=i/28*Math.PI*2,w=1+.16*Math.sin(3*t)+.1*Math.cos(5*t);pts.push([c[0]+ry*w*Math.sin(t),c[1]+rx*w*Math.cos(t)]);}
+  L.polygon(pts,{stroke:false,fillColor:color,fillOpacity:1,interactive:false}).addTo(ground);}
+const label=(ll,t)=>L.marker(ll,{interactive:false,keyboard:false,zIndexOffset:-1000,icon:L.divIcon({className:'lbl',iconSize:[0,0],html:`<span>${t}</span>`})}).addTo(ground);
+function drawCity(){
+  AREAS=ALL[S.city];
+  if(drawn===S.city)return; drawn=S.city;
+  ground.clearLayers();
+  G[S.city].wards.forEach(r=>L.polygon(r,{color:'#dcdee2',weight:1,fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(ground));
+  if(S.city==='blr'){
+    [[12.9830,77.6200,.0050,.0035],[13.0465,77.5925,.0060,.0055],[13.0093,77.5747,.0035,.0022],[12.9350,77.6680,.0075,.0170],[12.9420,77.7450,.0080,.0120],[12.9220,77.6410,.0035,.0045],[12.9050,77.6170,.0055,.0040],[12.8750,77.6000,.0040,.0040]].forEach(l=>blob([l[0],l[1]],l[2],l[3],'#c4ddf3'));
+    blob([12.9763,77.5929],.0065,.0060,'#e3ebdc');blob([12.9507,77.5848],.0055,.0065,'#e3ebdc');
+    G.blr.metro.filter(m=>MC[m.color]).forEach(m=>L.polyline(m.path,{color:MC[m.color],weight:3,opacity:.55,interactive:false}).addTo(ground));
+  }
+  Object.entries(AREAS).forEach(([n,ll])=>label(ll,n));
+  if(credit)map.attributionControl.removeAttribution(credit);
+  credit='Wards: DataMeet, CC BY-SA 2.5 IN'+(S.city==='blr'?' · Metro: namma-metro':'');
+  map.attributionControl.addAttribution(credit);
+  $('iArea').innerHTML=Object.keys(AREAS).sort().map(a=>`<option>${a}</option>`).join('');
+  const langs=[...new Set(P.filter(p=>p.city===S.city).flatMap(p=>p.langs))].filter(l=>l!=='English').sort();
+  $('fLang').innerHTML='<option value="">Any</option>'+langs.map(l=>`<option>${l}</option>`).join('');
+}
+
+const ring=L.circle(S.venue,{radius:S.km*1000,color:'#2563eb',weight:1.5,dashArray:'5 6',fillOpacity:.03,interactive:false}).addTo(map);
+const reach=L.circle(S.venue,{radius:1,color:'#222325',weight:1.5,fillColor:'#222325',fillOpacity:.05,interactive:false});
+const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. Drag to move.',icon:L.divIcon({className:'pinbox',iconSize:[20,20],html:'<div class="you"></div>'})}).addTo(map);
+you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';S.bounds=null;render();});
+
+const layer=L.layerGroup().addTo(map), marks={};
+function drawPins(){
+  layer.clearLayers();for(const k in marks)delete marks[k];
+  const c=cuts(), boxes=[];
+  const v=map.latLngToContainerPoint(S.venue);boxes.push([v.x-14,v.y-14,v.x+14,v.y+14]);
+  const rank=p=>(p.id===sel?0:p.id===hover?1:isFree(p)?2:3);
+  shown.slice().sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
+    const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+48;
+    const full=[pt.x-w/2,pt.y-16,pt.x+w/2,pt.y+16], round=[pt.x-15,pt.y-15,pt.x+15,pt.y+15];
+    const hits=a=>boxes.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]);
+    const forced=p.id===sel||p.id===hover;
+    const mode=forced||!hits(full)?'':!hits(round)?'face':'dot';
+    if(mode!=='dot')boxes.push(mode==='face'?round:full);
+    const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',mode].join(' ');
+    const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?1500:mode==='dot'?0:500,title:`${p.name}, ${money(rate(p))}${isFree(p)?'':', booked'}`,
+      icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span></div>`})}).addTo(layer);
+    m.on('click',()=>open(p.id));marks[p.id]=m;
+  });
+  const rows=[['b0','Lower',`under ${short(c[0])}`],['b1','Middle',`${short(c[0])} to under ${short(c[1])}`],['b2','Higher',`${short(c[1])} or more`],['off','Booked','not free that day']];
+  $('legendBody').innerHTML=rows.map(r=>`<div><span class="sw ${r[0]}"></span><b>${r[1]}</b><span>${r[2]}</span></div>`).join('');
+  $('legendTitle').textContent=S.dur==='half'?'Price for a half day':'Price for a full day';
+}
+
+/* ---------- list ---------- */
+function drawList(){
+  const c=cuts();
+  $('count').textContent=`${shown.length} ${shown.length===1?'result':'results'} within ${S.km} km`;
+  let note='';
+  if(S.bounds)note+=`<div class="note">Showing only the map area. <button class="chip" data-act="clearArea">Show all within ${S.km} km</button></div>`;
+  if(shown.length<4){
+    const wider=P.filter(p=>passes(p,'km')).length-shown.length, rich=P.filter(p=>passes(p,'max')).length-shown.length, booked=P.filter(p=>passes(p,'free')).length-shown.length;
+    const b=[];
+    if(wider>0&&S.km<40)b.push(`<button class="chip" data-act="widen">${wider} more farther than ${S.km} km</button>`);
+    if(rich>0)b.push(`<button class="chip" data-act="budget">${rich} more above your budget</button>`);
+    if(booked>0)b.push(`<button class="chip" data-act="booked">${booked} more booked that day</button>`);
+    note+=`<div class="note">${shown.length?'Not many matches here.':'No one matches all of these filters.'}${b.length?'<br>'+b.join(''):' Try clearing a filter.'}</div>`;
+  }
+  $('notice').innerHTML=note;
+  $('list').innerHTML=shown.slice(0,limit).map(p=>`<li><button class="row-p${p.id===hover?' hi':''}" data-id="${p.id}">
+    ${face(p)}
+    <span><strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
+    <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
+    <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}</span>
+    <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
+    (shown.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${shown.length-limit} left)</button></li>`:'');
+}
+
+/* ---------- detail ---------- */
+function drawDetail(){
+  const p=P.find(x=>x.id===sel);
+  $('detail').hidden=!p;$('listView').hidden=!!p;
+  if(!p){map.removeLayer(reach);return;}
+  reach.setLatLng([p.lat,p.lng]).setRadius(p.travelKm*1000).addTo(map);
+  const free=isFree(p), start=Math.max(0,S.offset-3);
+  let cal='';for(let o=start;o<start+14;o++){const d=addDays(o);cal+=`<button data-day="${o}" class="${isFree(p,o)?'':'off'} ${o===S.offset?'cur':''}" aria-label="${fmt(d)}, ${isFree(p,o)?'free':'booked'}">${fmt(d,{weekday:'narrow'})}<b>${d.getDate()}</b></button>`;}
+  let action;
+  if(held&&held.id===p.id&&held.done)action=`<div class="hold"><strong>Demo request recorded.</strong><br>Nothing was sent or charged. In the real product, ${p.name} would reply within about ${reply(p.responds)} and you would then get the exact meeting point.</div>`;
+  else if(held&&held.id===p.id)action=`<div class="hold">${fmt(addDays(S.offset))} is held for you<div class="t" id="clock"></div><button class="primary" data-act="confirm">${p.instant?'Confirm booking':'Send request'} (demo)</button><button class="secondary" data-act="release">Release the hold</button></div>`;
+  else if(free)action=`<button class="primary" data-act="hold">Hold ${fmt(addDays(S.offset))} for 10 minutes</button>`;
+  else action=`<button class="primary" data-day="${Math.round((nextFree(p)-today)/DAY)}">Booked that day. Switch to ${fmt(nextFree(p))}</button>`;
+  $('detail').innerHTML=`<button class="back" data-act="back">← All results</button>
+   <div class="head">${face(p)}<div><h2>${p.name}</h2><span class="fine">${PROF[p.prof]} · ${KIND[p.kind]}${p.team>1?' of '+p.team:''} · ${p.years} years</span></div></div>
+   <div class="signals"><div><span class="fine">Are they good?</span><strong>★ ${p.rating}</strong><span class="fine">${p.reviews} sample ratings</span></div>
+   <div><span class="fine">Will it happen?</span><strong>${p.accept}% accepted</strong><span class="fine">replies in about ${reply(p.responds)}</span></div></div>
+   <dl><dt>${S.dur==='half'?'Half day, 4 hours':'Full day, 8 hours'}</dt><dd>${money(rate(p))}</dd>
+   <dt>Travel, about ${mins(dist(p))} min each way</dt><dd>${travel(p)?money(travel(p)):'Included'}</dd>
+   <dt class="total">Total for ${fmt(addDays(S.offset))}</dt><dd class="total">${money(total(p))}</dd></dl>
+   <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
+   ${action}
+   <h3>Good to know</h3><dl><dt>Based around</dt><dd>${p.area}</dd><dt>Travels up to</dt><dd>${p.travelKm} km</dd><dt>Minimum booking</dt><dd>${p.minHours} hours</dd><dt>Speaks</dt><dd>${p.langs.join(', ')}</dd></dl>
+   <p class="fine">Pins show the neighbourhood only. The exact address is shared after booking.</p>`;
+  tick();
+}
+function tick(){const el=$('clock');if(!el||!held)return;const s=Math.max(0,Math.round((held.until-Date.now())/1000));
+  el.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(!s){held=null;drawDetail();}}
+timer=setInterval(tick,1000);
+
+/* ---------- render ---------- */
+function controls(){
+  $('fCity').value=S.city;$('fProf').value=S.prof;$('fDate').value=iso(addDays(S.offset));
+  $('fMax').value=S.max;$('oMax').textContent=S.max>=80000?'Any':short(S.max);
+  $('fKm').value=S.km;$('oKm').textContent=S.km+' km';
+  $('fRating').value=S.rating;$('fLang').value=S.lang;$('sort').value=S.sort;
+  for(const [id,on] of [['fFree',S.free],['fInstant',S.instant]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on);}
+  const pool=P.filter(p=>passes(p,'type'));
+  document.querySelectorAll('.chip.type').forEach(b=>{const on=S.types.includes(b.dataset.type);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);
+    b.querySelector('b').textContent=pool.filter(p=>p.kind===b.dataset.type).length;});
+  $('editSearch').innerHTML=`<span>${CITY[S.city].name} · ${S.prof==='all'?'Anyone':PROF[S.prof]} · ${fmt(addDays(S.offset))} · ${S.area} · ${S.dur} day</span><em>Change</em>`;
+}
+function render(){
+  drawCity();
+  shown=P.filter(p=>passes(p)).sort(SORT[S.sort]);
+  if(sel&&!P.some(p=>p.id===sel&&(S.prof==='all'||p.prof===S.prof)))sel=null;
+  if(sel&&!shown.some(p=>p.id===sel))shown.push(P.find(p=>p.id===sel));
+  ring.setLatLng(S.venue).setRadius(S.km*1000);you.setLatLng(S.venue);
+  controls();drawList();drawDetail();drawPins();
+}
+function open(id){sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawPins();$('side').scrollTop=0;}
+function change(patch){Object.assign(S,patch);limit=60;if('offset' in patch||'dur' in patch)held=null;render();}
+
+/* ---------- events ---------- */
+const opts=Object.entries(PROF);
+$('fProf').innerHTML=opts.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')+'<option value="all">All professions</option>';
+$('iProf').innerHTML=opts.map(([k,v])=>`<label><input type="radio" name="prof" id="ip-${k}" value="${k}"><span>${v}</span></label>`).join('');
+$('fDate').min=$('iDate').min=iso(today);
+const offsetOf=v=>{const [y,m,d]=v.split('-').map(Number);return Math.min(365,Math.max(0,Math.round((new Date(y,m-1,d)-today)/DAY)));};
+document.querySelectorAll('.chip.type').forEach(b=>b.onclick=()=>{const t=b.dataset.type;
+  const next=S.types.length===3?[t]:S.types.includes(t)?S.types.filter(x=>x!==t):S.types.concat(t);
+  change({types:next.length?next:['solo','agency','network']});});
+$('fProf').onchange=e=>{sel=null;change({prof:e.target.value});};
+$('fDate').onchange=e=>{if(e.target.value)change({offset:offsetOf(e.target.value)});};
+$('fMax').oninput=e=>change({max:+e.target.value});
+$('fKm').oninput=e=>change({km:+e.target.value,bounds:null});
+$('fFree').onclick=()=>change({free:!S.free});
+$('fInstant').onclick=()=>change({instant:!S.instant});
+$('fRating').onchange=e=>change({rating:+e.target.value});
+$('fLang').onchange=e=>change({lang:e.target.value});
+$('sort').onchange=e=>change({sort:e.target.value});
+$('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:'',bounds:null});
+$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b){open(b.dataset.id);const p=P.find(x=>x.id===sel);map.panTo([p.lat,p.lng]);}};
+const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
+$('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
+$('list').onmouseleave=()=>setHover(null);
+$('side').addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-day]');if(!b)return;
+  if(b.dataset.day!==undefined){change({offset:+b.dataset.day});return;}
+  const a=b.dataset.act;
+  if(a==='back'){sel=null;held=null;render();}
+  if(a==='hold'){held={id:sel,until:Date.now()+600000};drawDetail();}
+  if(a==='confirm'){held.done=true;drawDetail();}
+  if(a==='release'){held=null;drawDetail();}
+  if(a==='more'){limit+=60;drawList();}
+  if(a==='widen')change({km:40});
+  if(a==='budget')change({max:80000});
+  if(a==='booked')change({free:false});
+  if(a==='clearArea')change({bounds:null});
+});
+let moved=false;
+map.on('dragstart',()=>moved=true);
+map.on('moveend zoomend',()=>{drawPins();if(moved)$('searchArea').hidden=false;});
+$('searchArea').onclick=()=>{moved=false;$('searchArea').hidden=true;sel=null;change({bounds:map.getBounds()});};
+
+const intake=$('intake'), cityStep=$('cityStep');
+$('cityList').innerHTML=Object.values(CITY).map(c=>`<option value="${c.name}">`).join('');
+$('cityChips').innerHTML=Object.entries(CITY).map(([k,c])=>`<button type="button" data-city="${k}">${c.name}</button>`).join('');
+function findCity(text){const t=text.trim().toLowerCase();if(!t)return null;
+  const names=([k,c])=>[c.name.toLowerCase(),...c.also];
+  const all=Object.entries(CITY);
+  const hit=all.find(e=>names(e).includes(t))||(t.length>2&&all.find(e=>names(e).some(n=>n.startsWith(t))));
+  return hit?hit[0]:null;}
+function askCity(){intake.hidden=true;cityStep.hidden=false;$('cityErr').hidden=true;$('iCity').value='';$('iCity').focus();}
+function setCity(k){
+  limit=60;
+  if(k!==S.city){S.city=k;S.area=CITY[k].start;S.venue=ALL[k][S.area].slice();S.lang='';S.bounds=null;sel=null;held=null;}
+  drawCity();map.setView(S.venue,12);moved=false;$('searchArea').hidden=true;render();}
+function pickCity(k){cityStep.hidden=true;setCity(k);showIntake();}
+$('fCity').innerHTML=Object.entries(CITY).map(([k,c])=>`<option value="${k}">${c.name}</option>`).join('');
+$('fCity').onchange=e=>setCity(e.target.value);
+$('cityForm').onsubmit=e=>{e.preventDefault();const t=$('iCity').value, k=findCity(t);
+  if(k){pickCity(k);return;}
+  $('cityErr').textContent=t.trim()?`We don't cover ${t.trim()} in this prototype. Pick one of the cities below.`:'Type a city to continue.';$('cityErr').hidden=false;};
+$('cityChips').onclick=e=>{const b=e.target.closest('[data-city]');if(b)pickCity(b.dataset.city);};
+$('changeCity').onclick=askCity;
+function showIntake(){$('ip-'+(S.prof==='all'?'photo':S.prof)).checked=true;$('iDate').value=iso(addDays(S.offset));
+  $('intakeTitle').textContent=`Book someone in person in ${CITY[S.city].name}`;
+  $('iArea').value=AREAS[S.area]?S.area:CITY[S.city].start;$(S.dur==='half'?'durHalf':'durFull').checked=true;intake.hidden=false;}
+$('editSearch').onclick=showIntake;
+$('intakeForm').onsubmit=e=>{e.preventDefault();
+  const area=$('iArea').value, keep=S.area==='Dropped pin'&&area===CITY[S.city].start;
+  intake.hidden=true;sel=null;held=null;
+  if(!keep){S.area=area;S.venue=AREAS[area].slice();}
+  map.invalidateSize();map.setView(S.venue,12);
+  change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full',bounds:null});
+  moved=false;$('searchArea').hidden=true;};
+$('howBtn').onclick=()=>$('how').hidden=false;
+$('howClose').onclick=()=>$('how').hidden=true;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('how').hidden=true;intake.hidden=true;}});
+
+/* keep the search when the page is updated */
+function boot(data){
+  if(data&&data.S){Object.assign(S,data.S,{bounds:null});intake.hidden=true;cityStep.hidden=true;render();map.setView(S.venue,12);}
+  else{render();askCity();}
+}
+window.claude?.hot?.snapshot?.(()=>intake.hidden&&cityStep.hidden?{S:Object.assign({},S,{bounds:null})}:{});
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+})();

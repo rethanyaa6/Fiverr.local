@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiverr Local (design concept)</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f7f5; color: #1f1f1f; }
+    main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+    .tag { display: inline-block; background: #ffe9a8; padding: 4px 10px; border-radius: 99px; font-size: 14px; }
+    select { font: inherit; padding: 6px 10px; margin-left: 8px; }
+    ul { list-style: none; padding: 0; }
+    li { background: #fff; border: 1px solid #e3e3df; border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
+    li span { display: block; color: #555; font-size: 14px; margin-top: 4px; }
+    footer { font-size: 13px; color: #666; margin-top: 32px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Fiverr Local</h1>
+    <p>Book a local freelancer in person for a one-day job.</p>
+    <p class="tag">Sample data: all jobs are made up</p>
+    <p><label for="city">City</label><select id="city"><option value="">All cities</option></select></p>
+    <p id="status" role="status">Loading jobs…</p>
+    <ul id="jobs"></ul>
+    <footer>Unofficial student design concept. Not affiliated with Fiverr.</footer>
+  </main>
+  <script>
+    const list = document.getElementById('jobs');
+    const city = document.getElementById('city');
+    const status = document.getElementById('status');
+
+    function show(jobs) {
+      const picked = jobs.filter(j => !city.value || j.city === city.value);
+      list.replaceChildren(...picked.map(j => {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        const detail = document.createElement('span');
+        const date = new Date(j.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        title.textContent = j.title;
+        detail.textContent = `${j.area}, ${j.city} · ${date} · ₹${j.pay.toLocaleString('en-IN')}`;
+        item.append(title, detail);
+        return item;
+      }));
+      status.textContent = `${picked.length} sample job${picked.length === 1 ? '' : 's'}`;
+    }
+
+    fetch('./jobs.json')
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(data => {
+        [...new Set(data.jobs.map(j => j.city))].sort().forEach(c => city.add(new Option(c, c)));
+        city.addEventListener('change', () => show(data.jobs));
+        show(data.jobs);
+      })
+      .catch(() => {
+        status.textContent = 'Could not load jobs.json. Preview this page through a local server, not by double-clicking the file.';
+      });
+  </script>
+</body>
+</html>

@@ -1,60 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fiverr Local (design concept)</title>
-  <style>
-    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f7f5; color: #1f1f1f; }
-    main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
-    .tag { display: inline-block; background: #ffe9a8; padding: 4px 10px; border-radius: 99px; font-size: 14px; }
-    select { font: inherit; padding: 6px 10px; margin-left: 8px; }
-    ul { list-style: none; padding: 0; }
-    li { background: #fff; border: 1px solid #e3e3df; border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
-    li span { display: block; color: #555; font-size: 14px; margin-top: 4px; }
-    footer { font-size: 13px; color: #666; margin-top: 32px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiverr Local prototype</title>
+<meta name="claude:search" content="A student concept prototype for booking a freelancer in person for a day in nine Indian cities, with sample data. Enter a city, choose a profession, date and venue, then search a map with photo and day-rate pins and filters for solo freelancers, agencies and networks.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main>
-    <h1>Fiverr Local</h1>
-    <p>Book a local freelancer in person for a one-day job.</p>
-    <p class="tag">Sample data: all jobs are made up</p>
-    <p><label for="city">City</label><select id="city"><option value="">All cities</option></select></p>
-    <p id="status" role="status">Loading jobs…</p>
-    <ul id="jobs"></ul>
-    <footer>Unofficial student design concept. Not affiliated with Fiverr.</footer>
-  </main>
-  <script>
-    const list = document.getElementById('jobs');
-    const city = document.getElementById('city');
-    const status = document.getElementById('status');
+<header class="top">
+  <div class="brand"><div class="logo"><img src="logo.png" alt="fiverr" width="70"><strong>local</strong></div><span>Student concept · sample data · not affiliated with Fiverr</span></div>
+  <button class="summary" id="editSearch" type="button"></button>
+  <button class="link" id="howBtn" type="button">How it's built</button>
+</header>
 
-    function show(jobs) {
-      const picked = jobs.filter(j => !city.value || j.city === city.value);
-      list.replaceChildren(...picked.map(j => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const detail = document.createElement('span');
-        const date = new Date(j.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        title.textContent = j.title;
-        detail.textContent = `${j.area}, ${j.city} · ${date} · ₹${j.pay.toLocaleString('en-IN')}`;
-        item.append(title, detail);
-        return item;
-      }));
-      status.textContent = `${picked.length} sample job${picked.length === 1 ? '' : 's'}`;
-    }
+<div class="filters" id="filters">
+  <label class="chip sel city">City <select id="fCity"></select></label>
+  <div class="group" role="group" aria-label="Who to show">
+    <button class="chip type" data-type="solo" type="button">Solo <b></b></button>
+    <button class="chip type" data-type="agency" type="button">Agencies <b></b></button>
+    <button class="chip type" data-type="network" type="button">Networks <b></b></button>
+  </div>
+  <label class="chip sel">Profession <select id="fProf"></select></label>
+  <label class="chip sel">Date <input type="date" id="fDate"></label>
+  <label class="chip range">Budget <input type="range" id="fMax" min="3000" max="80000" step="1000"><output id="oMax"></output></label>
+  <label class="chip range">Distance <input type="range" id="fKm" min="2" max="40" step="1"><output id="oKm"></output></label>
+  <button class="chip toggle" id="fFree" type="button">Free on my date</button>
+  <button class="chip toggle" id="fInstant" type="button">Instant book</button>
+  <label class="chip sel">Rating <select id="fRating"><option value="0">Any</option><option value="4.5">4.5 and up</option><option value="4.8">4.8 and up</option></select></label>
+  <label class="chip sel">Language <select id="fLang"></select></label>
+  <button class="link" id="reset" type="button">Clear filters</button>
+</div>
 
-    fetch('./jobs.json')
-      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(data => {
-        [...new Set(data.jobs.map(j => j.city))].sort().forEach(c => city.add(new Option(c, c)));
-        city.addEventListener('change', () => show(data.jobs));
-        show(data.jobs);
-      })
-      .catch(() => {
-        status.textContent = 'Could not load jobs.json. Preview this page through a local server, not by double-clicking the file.';
-      });
-  </script>
+<main>
+  <section class="side" id="side" aria-live="polite">
+    <div id="listView">
+      <div class="listhead"><h1 id="count"></h1>
+        <label>Sort <select id="sort"><option value="near">Nearest</option><option value="price">Lowest price</option><option value="rating">Top rated</option><option value="reply">Fastest reply</option></select></label>
+      </div>
+      <div id="notice"></div>
+      <ul id="list"></ul>
+    </div>
+    <div id="detail" hidden></div>
+  </section>
+  <section class="mapwrap">
+    <div id="map" role="region" aria-label="City map"></div>
+    <button class="pill area" id="searchArea" type="button" hidden>Search this area</button>
+    <div class="hint">Drag the blue dot to your venue</div>
+    <div class="legend" id="legend"><strong id="legendTitle"></strong><div id="legendBody"></div></div>
+  </section>
+</main>
+
+<div class="overlay" id="cityStep">
+  <form class="card" id="cityForm" novalidate>
+    <h2>Which city are you looking in?</h2>
+    <label for="iCity" class="fine">City where you need someone in person</label>
+    <input type="text" id="iCity" list="cityList" placeholder="Type a city, such as Bengaluru" autocomplete="off">
+    <datalist id="cityList"></datalist>
+    <p id="cityErr" class="err" role="alert" hidden></p>
+    <div class="opts" id="cityChips"></div>
+    <button class="primary" type="submit">Continue</button>
+  </form>
+</div>
+
+<div class="overlay" id="intake" hidden>
+  <form class="card" id="intakeForm">
+    <h2 id="intakeTitle"></h2>
+    <button class="link" id="changeCity" type="button">Change city</button>
+    <fieldset><legend>Who do you need?</legend><div class="opts" id="iProf"></div></fieldset>
+    <div class="row">
+      <label>Which day?<input type="date" id="iDate" required></label>
+      <label>Where is the venue?<select id="iArea"></select></label>
+    </div>
+    <fieldset><legend>For how long?</legend><div class="opts">
+      <label><input type="radio" name="dur" value="half" id="durHalf"><span>Half day (4 hrs)</span></label>
+      <label><input type="radio" name="dur" value="full" id="durFull"><span>Full day (8 hrs)</span></label>
+    </div></fieldset>
+    <button class="primary" type="submit" id="iGo">Show on the map</button>
+  </form>
+</div>
+
+<div class="overlay" id="how" hidden>
+  <div class="card wide">
+    <h2>How this prototype is built</h2>
+    <table>
+      <tr><th>Layer</th><th>Used here</th><th>For a real product</th></tr>
+      <tr><td>Screens</td><td>HTML, CSS, plain JavaScript</td><td>React or Next.js</td></tr>
+      <tr><td>Map engine</td><td>Leaflet 1.9.4</td><td>Leaflet or MapLibre GL</td></tr>
+      <tr><td>Base map</td><td>Open ward boundaries from DataMeet, stored in the page. Not OpenStreetMap street tiles.</td><td>Street tiles from a map provider</td></tr>
+      <tr><td>Photos</td><td>Drawn placeholder faces and logos</td><td>Profile photos uploaded by each seller</td></tr>
+      <tr><td>Data</td><td>A list of invented providers in <code>data.js</code></td><td>Database with location queries, such as Postgres with PostGIS</td></tr>
+      <tr><td>Travel time</td><td>Estimate from straight-line distance</td><td>A routing service</td></tr>
+      <tr><td>Booking</td><td>Simulated on screen</td><td>Accounts, calendar, payments held until the job is done</td></tr>
+    </table>
+    <p class="fine">Ward shapes: DataMeet Municipal Spatial Data, CC BY-SA 2.5 India, simplified. Bengaluru metro lines: geohacker/namma-metro, MIT. Bengaluru lakes and parks are rough shapes for orientation.</p>
+    <button class="primary" id="howClose" type="button">Close</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="geo.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
