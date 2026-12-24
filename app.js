@@ -39,7 +39,7 @@ const fmt=(d,o)=>d.toLocaleDateString('en-IN',o||{weekday:'short',day:'numeric',
 const money=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const short=n=>'₹'+(n>=1000?(Math.round(n/100)/10)+'k':n);
 
-const base={city:'blr',prof:'photo',types:['solo','agency','network'],offset:2,dur:'full',max:80000,km:15,free:false,instant:false,rating:0,lang:'',sort:'near',venue:ALL.blr.Indiranagar.slice(),area:'Indiranagar',bounds:null};
+const base={city:'blr',prof:'photo',types:['solo','agency','network'],offset:2,dur:'full',max:80000,km:15,free:false,instant:false,rating:0,lang:'',sort:'best',venue:ALL.blr.Indiranagar.slice(),area:'Indiranagar',bounds:null};
 let S=Object.assign({},base,{types:base.types.slice(),venue:base.venue.slice()});
 let limit=60, sel=null, hover=null, held=null, timer=null, shown=[];
 
@@ -71,6 +71,32 @@ function passes(p,skip){
   if(S.bounds&&!S.bounds.contains([p.lat,p.lng]))return false;
   return true;
 }
+/* ---------- sample analytics and recommendations (all invented) ---------- */
+const STATS={};
+function stats(p){
+  if(STATS[p.id])return STATS[p.id];
+  const h=hash('stats'+p.id), roll=n=>((h>>>n)%100)/100;
+  const jobs=Math.round(p.reviews*(1.4+roll(3)*.9))+2;
+  const repeat=Math.round(12+(p.rating-4)*28+Math.min(p.years,12)+roll(7)*14);
+  const onTime=Math.min(99,Math.round(78+(p.rating-4)*12+(p.accept-60)*.12+roll(11)*6));
+  const recent=Math.round(jobs*(.3+roll(5)*.2)), w=[0,1,2,3,4,5].map(i=>.6+(hash(p.id+'m'+i)%100)/100), sum=w.reduce((a,b)=>a+b);
+  const months=w.map((x,i)=>({date:new Date(today.getFullYear(),today.getMonth()-6+i,1),n:Math.round(recent*x/sum)}));
+  return STATS[p.id]={jobs,repeat,onTime,months};
+}
+const PEERS={};
+function peers(p){
+  const k=p.city+p.prof; if(PEERS[k])return PEERS[k];
+  const a=P.filter(x=>x.city===p.city&&x.prof===p.prof), avg=f=>Math.round(a.reduce((t,x)=>t+f(x),0)/a.length);
+  const mid=f=>a.map(f).sort((x,y)=>x-y)[Math.floor(a.length/2)];
+  return PEERS[k]={n:a.length,all:a,jobs:mid(x=>stats(x).jobs),repeat:avg(x=>stats(x).repeat),onTime:avg(x=>stats(x).onTime),reply:mid(x=>x.responds)};
+}
+const cheaperThan=p=>{const a=peers(p).all;return a.filter(x=>rate(x)>rate(p)).length/a.length;};
+function score(p){ // people free on the date come first, then a weighted mix
+  const rating=((p.rating*p.reviews+4.6*20)/(p.reviews+20)-4.1)/.9; // few ratings count for less
+  const reliable=((p.accept-60)/40+(stats(p).onTime-78)/21)/2;
+  const quick=1-Math.log(p.responds/15)/Math.log(48), near=1-Math.min(1,dist(p)/S.km);
+  return (isFree(p)?1:0)+.4*rating+.2*reliable+.2*near+.1*quick+.1*cheaperThan(p);
+}
 const SORT={near:(a,b)=>dist(a)-dist(b),price:(a,b)=>total(a)-total(b),rating:(a,b)=>b.rating-a.rating||b.reviews-a.reviews,reply:(a,b)=>a.responds-b.responds||b.accept-a.accept};
 const reply=m=>m<60?`${m} min`:`${m/60} hr`;
 const initials=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
@@ -95,7 +121,7 @@ function drawCity(){
 }
 
 const ring=L.circle(S.venue,{radius:S.km*1000,color:'#b9bdc4',weight:1.2,dashArray:'4 7',fill:false,interactive:false}).addTo(map);
-const reach=L.circle(S.venue,{radius:1,color:'#222325',weight:1.5,fillColor:'#222325',fillOpacity:.05,interactive:false});
+const reach=L.circle(S.venue,{radius:1,color:'#8d9097',weight:1.2,fill:false,interactive:false});
 const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. Drag to move.',icon:L.divIcon({className:'pinbox',iconSize:[20,20],html:'<div class="you"></div>'})}).addTo(map);
 you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';S.bounds=null;render();});
 
@@ -137,10 +163,11 @@ function drawList(){
     if(booked>0)b.push(`<button class="chip" data-act="booked">${booked} more booked that day</button>`);
     note+=`<div class="note">${shown.length?'Not many matches here.':'No one matches all of these filters.'}${b.length?'<br>'+b.join(''):' Try clearing a filter.'}</div>`;
   }
+  $('why').hidden=S.sort!=='best';
   $('notice').innerHTML=note;
-  $('list').innerHTML=shown.slice(0,limit).map(p=>`<li><button class="row-p${p.id===hover?' hi':''}" data-id="${p.id}">
+  $('list').innerHTML=shown.slice(0,limit).map((p,i)=>`<li><button class="row-p${p.id===hover?' hi':''}${p.id===sel?' on':''}"${p.id===sel?' aria-current="true"':''} data-id="${p.id}">
     ${face(p)}
-    <span><strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
+    <span>${S.sort==='best'&&i<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
     <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
     <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}</span>
     <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
@@ -150,7 +177,7 @@ function drawList(){
 /* ---------- detail ---------- */
 function drawDetail(){
   const p=P.find(x=>x.id===sel);
-  $('detail').hidden=!p;$('listView').hidden=!!p;
+  $('detail').hidden=!p;document.querySelector('.mapwrap').classList.toggle('open',!!p);
   if(!p){map.removeLayer(reach);return;}
   reach.setLatLng([p.lat,p.lng]).setRadius(p.travelKm*1000).addTo(map);
   const free=isFree(p), start=Math.max(0,S.offset-3);
@@ -160,18 +187,36 @@ function drawDetail(){
   else if(held&&held.id===p.id)action=`<div class="hold">${fmt(addDays(S.offset))} is held for you<div class="t" id="clock"></div><button class="primary" data-act="confirm">${p.instant?'Confirm booking':'Send request'} (demo)</button><button class="secondary" data-act="release">Release the hold</button></div>`;
   else if(free)action=`<button class="primary" data-act="hold">Hold ${fmt(addDays(S.offset))} for 10 minutes</button>`;
   else action=`<button class="primary" data-day="${Math.round((nextFree(p)-today)/DAY)}">Booked that day. Switch to ${fmt(nextFree(p))}</button>`;
-  $('detail').innerHTML=`<button class="back" data-act="back">← All results</button>
-   <div class="head">${face(p)}<div><h2>${p.name}</h2><span class="fine">${PROF[p.prof]} · ${KIND[p.kind]}${p.team>1?' of '+p.team:''} · ${p.years} years</span></div></div>
+  $('detail').innerHTML=`<button class="close" data-act="back" aria-label="Close details">×</button>
+   <div class="head">${face(p)}<div><h2>${p.name}</h2><span class="fine">${PROF[p.prof]} · ${KIND[p.kind]}${p.team>1?' of '+p.team:''} · ${p.years} ${p.years===1?'year':'years'}</span></div></div>
    <div class="signals"><div><span class="fine">Are they good?</span><strong>★ ${p.rating}</strong><span class="fine">${p.reviews} sample ratings</span></div>
    <div><span class="fine">Will it happen?</span><strong>${p.accept}% accepted</strong><span class="fine">replies in about ${reply(p.responds)}</span></div></div>
    <dl><dt>${S.dur==='half'?'Half day, 4 hours':'Full day, 8 hours'}</dt><dd>${money(rate(p))}</dd>
    <dt>Travel, about ${mins(dist(p))} min each way</dt><dd>${travel(p)?money(travel(p)):'Included'}</dd>
    <dt class="total">Total for ${fmt(addDays(S.offset))}</dt><dd class="total">${money(total(p))}</dd></dl>
-   <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
    ${action}
+   ${analytics(p)}
+   <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
    <h3>Good to know</h3><dl><dt>Based around</dt><dd>${p.area}</dd><dt>Travels up to</dt><dd>${p.travelKm} km</dd><dt>Minimum booking</dt><dd>${p.minHours} hours</dd><dt>Speaks</dt><dd>${p.langs.join(', ')}</dd></dl>
    <p class="fine">Pins show the neighbourhood only. The exact address is shared after booking.</p>`;
   tick();
+}
+function analytics(p){
+  const s=stats(p), c=peers(p), who=PROF[p.prof].split(',')[0].toLowerCase()+' listings in '+CITY[p.city].name;
+  const tile=(n,v,cmp)=>`<div><span class="fine">${n}</span><strong>${v}</strong><span class="fine">${cmp}</span></div>`;
+  const top=Math.max(1,...s.months.map(m=>m.n)), peak=s.months.findIndex(m=>m.n===top);
+  const mon=m=>m.date.toLocaleDateString('en-IN',{month:'short'}), jobs=n=>`${n} ${n===1?'job':'jobs'}`;
+  const bars=s.months.map((m,i)=>`<li tabindex="0" aria-label="${mon(m)}: ${jobs(m.n)}"><span class="tip" aria-hidden="true">${mon(m)}: ${jobs(m.n)}</span><b class="${i===peak||i===5?'':'quiet'}" aria-hidden="true">${m.n}</b><i style="height:${m.n/top*64}px"></i><small aria-hidden="true">${mon(m)}</small></li>`).join('');
+  const rates=c.all.map(rate).sort((a,b)=>a-b), lo=rates[0], hi=rates[rates.length-1], x=v=>(v-lo)/(hi-lo)*100;
+  const q1=rates[Math.floor(rates.length*.25)], q3=rates[Math.floor(rates.length*.75)], pct=Math.round(cheaperThan(p)*100);
+  return `<h3>Analytics <span class="fine">sample data</span></h3>
+   <div class="signals four">${tile('Jobs done',s.jobs,'typical: '+c.jobs)}${tile('Repeat clients',s.repeat+'%','average: '+c.repeat+'%')}${tile('On time',s.onTime+'%','average: '+c.onTime+'%')}${tile('Reply time',reply(p.responds),'typical: '+reply(c.reply))}</div>
+   <p class="fine">Compared with ${c.n} ${who}.</p>
+   <h4>Jobs per month, last 6 months</h4><ul class="bars">${bars}</ul>
+   <h4>${S.dur==='half'?'Half-day':'Day'} rate compared</h4>
+   <div class="ratebar" role="img" aria-label="${money(rate(p))}, on a range from ${money(lo)} to ${money(hi)}"><span class="mid" style="left:${x(q1)}%;width:${x(q3)-x(q1)}%"></span><span class="me" style="left:${x(rate(p))}%"></span></div>
+   <div class="ends fine"><span>${short(lo)}</span><span>${short(hi)}</span></div>
+   <p class="fine">${money(rate(p))} is lower than ${pct}% of them. The darker band is the middle half of rates.</p>`;
 }
 function tick(){const el=$('clock');if(!el||!held)return;const s=Math.max(0,Math.round((held.until-Date.now())/1000));
   el.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(!s){held=null;drawDetail();}}
@@ -191,13 +236,24 @@ function controls(){
 }
 function render(){
   drawCity();
-  shown=P.filter(p=>passes(p)).sort(SORT[S.sort]);
+  shown=P.filter(p=>passes(p));
+  if(S.sort==='best'){const v=new Map(shown.map(p=>[p,score(p)]));shown.sort((a,b)=>v.get(b)-v.get(a));}
+  else shown.sort(SORT[S.sort]);
   if(sel&&!P.some(p=>p.id===sel&&(S.prof==='all'||p.prof===S.prof)))sel=null;
   if(sel&&!shown.some(p=>p.id===sel))shown.push(P.find(p=>p.id===sel));
   ring.setLatLng(S.venue).setRadius(S.km*1000);you.setLatLng(S.venue);
   controls();drawList();drawDetail();drawPins();
 }
-function open(id){sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawPins();$('side').scrollTop=0;}
+function open(id){sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawList();drawPins();
+  $('detail').scrollTop=0;$('detail').focus({preventScroll:true});
+  const row=$('list').querySelector('.on');if(row&&!phone())row.scrollIntoView({block:'nearest'});
+  showPin(P.find(p=>p.id===id));}
+const phone=()=>matchMedia('(max-width:820px)').matches;
+function showPin(p){ // move the map only if the panel or an edge hides the pin
+  const at=map.latLngToContainerPoint([p.lat,p.lng]), size=map.getSize(), panel=$('detail').getBoundingClientRect(), box=map.getContainer().getBoundingClientRect();
+  const left=phone()?0:panel.right-box.left+12, bottom=phone()?panel.top-box.top:size.y, edge=phone()?25:50;
+  if(at.x<left+60||at.x>size.x-60||at.y<edge||at.y>bottom-edge)map.panBy([at.x-(left+size.x)/2,at.y-bottom/2]);}
+function closePanel(){const id=sel;sel=null;held=null;render();const b=$('list').querySelector(`[data-id="${id}"]`);if(b)b.focus({preventScroll:true});}
 function change(patch){Object.assign(S,patch);limit=60;if('offset' in patch||'dur' in patch)held=null;render();}
 
 /* ---------- events ---------- */
@@ -219,14 +275,14 @@ $('fRating').onchange=e=>change({rating:+e.target.value});
 $('fLang').onchange=e=>change({lang:e.target.value});
 $('sort').onchange=e=>change({sort:e.target.value});
 $('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:'',bounds:null});
-$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b){open(b.dataset.id);const p=P.find(x=>x.id===sel);map.panTo([p.lat,p.lng]);}};
+$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id);};
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
 $('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
 $('list').onmouseleave=()=>setHover(null);
-$('side').addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-day]');if(!b)return;
+const act=e=>{const b=e.target.closest('[data-act],[data-day]');if(!b)return;
   if(b.dataset.day!==undefined){change({offset:+b.dataset.day});return;}
   const a=b.dataset.act;
-  if(a==='back'){sel=null;held=null;render();}
+  if(a==='back')closePanel();
   if(a==='hold'){held={id:sel,until:Date.now()+600000};drawDetail();}
   if(a==='confirm'){held.done=true;drawDetail();}
   if(a==='release'){held=null;drawDetail();}
@@ -235,7 +291,8 @@ $('side').addEventListener('click',e=>{const b=e.target.closest('[data-act],[dat
   if(a==='budget')change({max:80000});
   if(a==='booked')change({free:false});
   if(a==='clearArea')change({bounds:null});
-});
+};
+$('side').addEventListener('click',act);$('detail').addEventListener('click',act);
 let moved=false;
 map.on('dragstart',()=>moved=true);
 map.on('moveend zoomend',()=>{drawPins();if(moved)$('searchArea').hidden=false;});
@@ -275,7 +332,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   moved=false;$('searchArea').hidden=true;};
 $('howBtn').onclick=()=>$('how').hidden=false;
 $('howClose').onclick=()=>$('how').hidden=true;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('how').hidden=true;intake.hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&$('how').hidden&&intake.hidden&&cityStep.hidden){closePanel();return;}$('how').hidden=true;intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
