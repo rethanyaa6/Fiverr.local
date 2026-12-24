@@ -11,11 +11,11 @@ button{cursor:pointer}
 .brand{display:flex;flex-direction:column;line-height:1.2}
 .logo{display:flex;align-items:flex-end;gap:5px}
 .logo img{display:block;height:auto}
-.brand strong{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:.85}
+.brand strong{color:var(--green);font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:.85}
 .brand span{font-size:11px;color:var(--mute)}
 .summary{margin:0 auto;border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 8px 8px 18px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 10px #0000000f;min-width:0}
 .summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.summary em{font-style:normal;background:var(--ink);color:#fff;border-radius:99px;padding:5px 14px;font-weight:700}
+.summary em{font-style:normal;background:var(--green);color:#04261a;border-radius:99px;padding:5px 14px;font-weight:700}
 .link{border:0;background:none;text-decoration:underline;padding:6px;color:var(--mute);white-space:nowrap}
 .filters{display:flex;gap:8px;padding:9px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
 .group{display:flex;gap:6px;padding-right:10px;border-right:1px solid var(--line)}
@@ -38,7 +38,7 @@ ul{list-style:none;margin:0;padding:0}
 .row-p:hover,.row-p.hi{background:var(--soft)}
 .av{width:44px;height:44px;border-radius:50%;display:block;flex:none;object-fit:cover;background:#e9ebed}
 #detail .av{width:64px;height:64px}
-.stock{margin:8px 0 0}.stock a,#credits a{color:inherit}
+.stock{margin:8px 0 0}.stock a{color:inherit}
 .row-p strong{display:block;font-size:15px}
 .row-p small{display:block;color:var(--mute);font-size:12.5px}
 .price{text-align:right;font-variant-numeric:tabular-nums}
@@ -131,13 +131,13 @@ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertic
 @media (max-width:820px){
  .top{flex-wrap:wrap;gap:8px}
  .summary{order:3;width:100%;justify-content:space-between;margin:0}
- .top .link{margin-left:auto}
  .filters{flex-wrap:nowrap;overflow-x:auto}
  .filters>*,.group{flex:none}
  main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
  .mapwrap{order:-1}
  .side{border-right:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0}
  .hint{display:none}
+ .leaflet-container .leaflet-control-attribution{font-size:9.5px;white-space:nowrap}
  .legend{left:8px;right:8px;bottom:22px;padding:6px 10px;font-size:11px}
  .legend strong{display:none}
  .legend #legendBody{display:flex;justify-content:space-between;gap:6px}
@@ -152,5 +152,5 @@ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertic
 #iCity{display:block;width:100%;margin:6px 0 12px;border:1.5px solid var(--ink);border-radius:8px;padding:12px;font-size:17px;background:#fff}
 #cityChips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 14px}
 .err{color:#b42318;margin:-4px 0 12px}
-#changeCity{padding:0;margin:-10px 0 14px}
+#changeCity{background:var(--green);color:#04261a;border-radius:99px;text-decoration:none;font-weight:700;padding:6px 14px;margin:-6px 0 16px}
 .chip.city{border:1.5px solid var(--ink)}

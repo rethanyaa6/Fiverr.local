@@ -344,10 +344,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   if(!keep){S.area=area;S.venue=AREAS[area].slice();}
   map.invalidateSize();map.setView(S.venue,12);
   change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
-$('howBtn').onclick=()=>$('how').hidden=false;
-if((window.FL_PHOTOS||[]).length)$('credits').innerHTML='The people in the portraits have no link to the invented names, rates or ratings. Photos on Unsplash by '+FL_PHOTOS.map(x=>`<a href="${x.url}" target="_blank" rel="noopener">${x.by}</a>`).join(', ')+'.';
-$('howClose').onclick=()=>$('how').hidden=true;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&$('how').hidden&&intake.hidden&&cityStep.hidden){closePanel();return;}$('how').hidden=true;intake.hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){closePanel();return;}intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
