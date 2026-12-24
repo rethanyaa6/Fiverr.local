@@ -160,6 +160,7 @@ function drawPins(){
 
 /* ---------- list ---------- */
 function drawList(){
+  drawTray();
   const c=cuts();
   const view=map.getBounds(), seen=shown.filter(p=>view.contains([p.lat,p.lng]));
   $('count').textContent=`${seen.length} on the map`;
@@ -175,12 +176,12 @@ function drawList(){
   }
   $('why').hidden=S.sort!=='best';
   $('notice').innerHTML=note;
-  $('list').innerHTML=seen.slice(0,limit).map(p=>`<li><button class="row-p${p.id===hover?' hi':''}${p.id===sel?' on':''}"${p.id===sel?' aria-current="true"':''} data-id="${p.id}">
+  $('list').innerHTML=seen.slice(0,limit).map(p=>`<li data-of="${p.id}"><button class="row-p${p.id===hover?' hi':''}${p.id===sel?' on':''}"${p.id===sel?' aria-current="true"':''} data-id="${p.id}">
     ${face(p)}
     <span>${S.sort==='best'&&shown.indexOf(p)<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
     <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
     <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}${(CHATS[p.id]||[]).some(m=>m.me)?' <span class="tag chatted">Chat started</span>':''}${MEETS[p.id]?` <span class="tag chatted">Meeting ${fmt(addDays(MEETS[p.id].day))}</span>`:PREF[pref(p)].tag?` <span class="tag meets">${PREF[pref(p)].tag}</span>`:''}</span>
-    <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
+    <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button><button class="cmp${inCmp(p)?' on':''}" data-cmp="${p.id}" aria-pressed="${inCmp(p)}" aria-label="Compare ${p.name}" ${cmpFull(p)?'disabled title="You can compare up to three"':''}>${inCmp(p)?'✓ Comparing':'+ Compare'}</button></li>`).join('')+
     (seen.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${seen.length-limit} left)</button></li>`:'');
 }
 
@@ -247,6 +248,44 @@ function drawChat(p){
   const box=$('chatText');box.value=DRAFTS[p.id]||'';box.oninput=()=>{DRAFTS[p.id]=box.value;};
   $('chatForm').onsubmit=e=>{e.preventDefault();if(say(box.value)){box.value='';DRAFTS[p.id]='';}};
   drawLog(p);if(typingHere)box.focus({preventScroll:true});}
+
+/* ---------- compare: two or three people side by side ---------- */
+const MOST=3;
+let picked=[];
+const inCmp=p=>picked.includes(p.id);
+const cmpFull=p=>picked.length>=MOST&&!inCmp(p);
+function toggleCmp(id){
+  picked=picked.includes(id)?picked.filter(x=>x!==id):picked.length<MOST?picked.concat(id):picked;
+  const from=document.activeElement&&document.activeElement.closest('#detail,#list,#tray');
+  drawList();if(sel&&!mode){const top=$('detail').scrollTop;drawDetail();$('detail').scrollTop=top;}
+  const b=(from&&from.querySelector(`[data-cmp="${id}"]`))||$('tray').querySelector('button:not(:disabled)');if(b)b.focus({preventScroll:true});}
+function drawTray(){
+  const n=picked.length;$('tray').hidden=!n;if(!n)return;
+  $('tray').innerHTML=`<span class="faces">${picked.map(id=>{const p=P.find(x=>x.id===id);return `<button data-cmp="${id}" aria-label="Remove ${p.name} from compare" title="Remove ${p.name}">${face(p)}<i aria-hidden="true">×</i></button>`;}).join('')}</span>
+   <button class="go" data-act="compare" ${n<2?'disabled':''}>${n<2?'Add one more to compare':`Compare ${n}`}</button><button class="link" data-act="uncompare">Clear</button>`;}
+function drawCmp(){
+  const a=picked.map(id=>P.find(p=>p.id===id)), mixed=new Set(a.map(p=>p.prof)).size>1;
+  // [label, what to show, number to rank by (or none), true when higher is better]
+  const rows=[
+   [`Free on ${fmt(addDays(S.offset))}`,p=>isFree(p)?'Yes':`Booked. Next free ${fmt(nextFree(p))}`],
+   ['Total price',p=>money(total(p)),total,false,p=>travel(p)?`includes ${money(travel(p))} travel`:'travel included'],
+   ['Rating',p=>`★ ${p.rating}`,p=>p.rating,true,p=>`${p.reviews} sample ratings`],
+   ['On time',p=>stats(p).onTime+'%',p=>stats(p).onTime,true],
+   ['Travel time',p=>`${mins(dist(p))} min`,p=>mins(dist(p)),false,p=>`from ${p.area}`],
+   ['Requests accepted',p=>p.accept+'%',p=>p.accept,true],
+   ['Reply time',p=>reply(p.responds),p=>p.responds,false],
+   ['Jobs done',p=>stats(p).jobs,p=>stats(p).jobs,true],
+   ['Meeting first',p=>PREF[pref(p)].title],
+   ['Speaks',p=>p.langs.join(', ')]];
+  $('cmpSub').textContent=`${fmt(addDays(S.offset))} · ${S.dur==='half'?'half':'full'} day · venue in ${S.area==='Dropped pin'?CITY[S.city].name:S.area}. Sample data.`;
+  $('cmpTable').style.setProperty('--n',a.length);
+  $('cmpTable').innerHTML=`<thead><tr><td></td>${a.map(p=>`<th scope="col">${face(p)}<strong>${p.name}</strong><small>${mixed?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small></th>`).join('')}</tr></thead><tbody>${
+   rows.map(([label,show,by,up,extra])=>{
+    const v=by&&a.map(by), best=v&&(up?Math.max(...v):Math.min(...v)), tell=v&&v.some(x=>x!==best);
+    return `<tr><th scope="row">${label}</th>${a.map((p,i)=>`<td${tell&&v[i]===best?' class="best"':''}><b>${show(p)}</b>${tell&&v[i]===best?'<em>Best</em>':''}${extra?`<small>${extra(p)}</small>`:''}</td>`).join('')}</tr>`;}).join('')}
+   <tr class="acts"><td></td>${a.map(p=>`<td><button class="secondary" data-see="${p.id}" aria-label="View ${p.name}">View profile</button></td>`).join('')}</tr></tbody>`;}
+function openCmp(){if(picked.length<2)return;drawCmp();$('cmp').hidden=false;$('cmp').scrollTop=0;$('cmpTitle').focus({preventScroll:true});}
+function closeCmp(){$('cmp').hidden=true;const b=$('tray').querySelector('.go');if(b)b.focus({preventScroll:true});}
 
 /* ---------- meet first: a café roughly halfway, before the booking (cafés and preferences are invented) ---------- */
 const CUP='<svg class="cup" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h11v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" fill="currentColor"/><path d="M14 8.5h1.2a2 2 0 0 1 0 4H14M6.5 2.5v2M10.5 2.5v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
@@ -359,7 +398,7 @@ function drawDetail(){
    <dt>Travel, about ${mins(dist(p))} min each way</dt><dd>${travel(p)?money(travel(p)):'Included'}</dd>
    <dt class="total">Total for ${fmt(addDays(S.offset))}</dt><dd class="total">${money(total(p))}</dd></dl>
    ${action}
-   <div class="pair">${free&&!MEETS[p.id]?'<button class="secondary" data-act="meet">Meet first</button>':''}<button class="chatbtn" data-act="chat">${(CHATS[p.id]||[]).some(m=>m.me)?'Continue chat':'Chat'}</button></div>
+   <div class="pair">${free&&!MEETS[p.id]?'<button class="secondary" data-act="meet">Meet first</button>':''}<button class="chatbtn" data-act="chat">${(CHATS[p.id]||[]).some(m=>m.me)?'Open chat':'Chat'}</button><button class="secondary" data-cmp="${p.id}" aria-pressed="${inCmp(p)}" ${cmpFull(p)?'disabled title="You can compare up to three"':''}>${inCmp(p)?'✓ Comparing':'Compare'}</button></div>
    ${analytics(p)}
    <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
    <h3>Good to know</h3><dl><dt>Based around</dt><dd>${p.area}</dd><dt>Travels up to</dt><dd>${p.travelKm} km</dd><dt>Minimum booking</dt><dd>${p.minHours} hours</dd><dt>Speaks</dt><dd>${p.langs.join(', ')}</dd></dl>
@@ -449,9 +488,11 @@ $('sort').onchange=e=>change({sort:e.target.value});
 $('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:'',rec:false});
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id);};
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
-$('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
+$('list').onmouseover=e=>{const b=e.target.closest('[data-of]');setHover(b?b.dataset.of:null);};
 $('list').onmouseleave=()=>setHover(null);
-const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask],[data-pick]');if(!b)return;
+const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask],[data-pick],[data-cmp],[data-see]');if(!b)return;
+  if(b.dataset.cmp){toggleCmp(b.dataset.cmp);return;}
+  if(b.dataset.see){$('cmp').hidden=true;open(b.dataset.see);return;}
   if(b.dataset.pick){const [k,v]=b.dataset.pick.split(':');pick[k]=k==='cafe'?v:+v;drawDetail();drawCafes();return;}
   if(b.dataset.ask){say(b.dataset.ask);if(!phone())$('chatText').focus({preventScroll:true});return;}
   if(b.dataset.day!==undefined){change({offset:+b.dataset.day});return;}
@@ -459,6 +500,9 @@ const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask],[data-p
   if(a==='back')closePanel();
   if(a==='chat')openChat();
   if(a==='unmode')closeMode();
+  if(a==='compare')openCmp();
+  if(a==='uncompare'){picked=[];drawList();if(sel&&!mode)drawDetail();}
+  if(a==='uncmp')closeCmp();
   if(a==='meet')openMeet();
   if(a==='invite')invite();
   if(a==='unmeet')cancelMeet();
@@ -471,7 +515,7 @@ const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask],[data-p
   if(a==='booked')change({free:false});
   if(a==='fit')fitRing();
 };
-$('side').addEventListener('click',act);$('detail').addEventListener('click',act);
+$('side').addEventListener('click',act);$('detail').addEventListener('click',act);$('cmp').addEventListener('click',e=>{if(e.target===$('cmp'))closeCmp();else act(e);});
 map.on('moveend',()=>{limit=60;drawPins();drawList();if(!sel)$('side').scrollTop=0;}); // the list follows the map
 function fitRing(){map.fitBounds(L.latLng(S.venue).toBounds(S.km*2000));}
 
@@ -486,7 +530,7 @@ function findCity(text){const t=text.trim().toLowerCase();if(!t)return null;
 function askCity(){intake.hidden=true;cityStep.hidden=false;$('cityErr').hidden=true;$('iCity').value='';$('iCity').focus();}
 function setCity(k){
   limit=60;
-  if(k!==S.city){S.city=k;S.area=CITY[k].start;S.venue=ALL[k][S.area].slice();S.lang='';sel=null;held=null;}
+  if(k!==S.city){S.city=k;S.area=CITY[k].start;S.venue=ALL[k][S.area].slice();S.lang='';sel=null;held=null;picked=[];}
   drawCity();map.setView(S.venue,12);render();}
 function pickCity(k){cityStep.hidden=true;setCity(k);showIntake();}
 $('fCity').innerHTML=Object.entries(CITY).map(([k,c])=>`<option value="${k}">${c.name}</option>`).join('');
@@ -506,7 +550,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   if(!keep){S.area=area;S.venue=AREAS[area].slice();}
   map.invalidateSize();map.setView(S.venue,12);
   change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){mode?closeMode():closePanel();return;}intake.hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('cmp').hidden){closeCmp();return;}if(sel&&intake.hidden&&cityStep.hidden){mode?closeMode():closePanel();return;}intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
