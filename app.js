@@ -84,9 +84,7 @@ const canDraw=()=>{const c=document.createElement('canvas');return !!(L.maplibre
 if(canDraw()){
   L.maplibreGL({style:window.FL_STYLE,attributionControl:false}).addTo(map);
   map.attributionControl.addAttribution('<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> '+OSM);
-}else{ /* no WebGL: plain OpenStreetMap images, turned grey in styles.css */
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:OSM}).addTo(map);
-}
+} // no WebGL: the map stays plain light grey, and the pins still work
 let drawn=null;
 function drawCity(){
   AREAS=ALL[S.city];
@@ -96,12 +94,13 @@ function drawCity(){
   $('fLang').innerHTML='<option value="">Any</option>'+langs.map(l=>`<option>${l}</option>`).join('');
 }
 
-const ring=L.circle(S.venue,{radius:S.km*1000,color:'#2563eb',weight:1.5,dashArray:'5 6',fill:false,interactive:false}).addTo(map);
+const ring=L.circle(S.venue,{radius:S.km*1000,color:'#b9bdc4',weight:1.2,dashArray:'4 7',fill:false,interactive:false}).addTo(map);
 const reach=L.circle(S.venue,{radius:1,color:'#222325',weight:1.5,fillColor:'#222325',fillOpacity:.05,interactive:false});
 const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. Drag to move.',icon:L.divIcon({className:'pinbox',iconSize:[20,20],html:'<div class="you"></div>'})}).addTo(map);
 you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';S.bounds=null;render();});
 
 const layer=L.layerGroup().addTo(map), marks={};
+const GAP=9; // clear space around each rate
 function drawPins(){
   layer.clearLayers();for(const k in marks)delete marks[k];
   const c=cuts(), boxes=[];
@@ -109,11 +108,11 @@ function drawPins(){
   const rank=p=>(p.id===sel?0:p.id===hover?1:isFree(p)?2:3);
   shown.slice().sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
     const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+48;
-    const full=[pt.x-w/2,pt.y-16,pt.x+w/2,pt.y+16], round=[pt.x-15,pt.y-15,pt.x+15,pt.y+15];
+    const full=[pt.x-w/2-GAP,pt.y-16-GAP,pt.x+w/2+GAP,pt.y+16+GAP];
     const hits=a=>boxes.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]);
     const forced=p.id===sel||p.id===hover;
-    const mode=forced||!hits(full)?'':!hits(round)?'face':'dot';
-    if(mode!=='dot')boxes.push(mode==='face'?round:full);
+    const mode=forced||(isFree(p)&&!hits(full))?'':'dot'; // crowded or booked people become small dots
+    if(mode!=='dot')boxes.push(full);
     const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',mode].join(' ');
     const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?1500:mode==='dot'?0:500,title:`${p.name}, ${money(rate(p))}${isFree(p)?'':', booked'}`,
       icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span></div>`})}).addTo(layer);
