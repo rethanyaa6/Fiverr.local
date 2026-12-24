@@ -14,7 +14,7 @@ const CITY={
  jai:{name:'Jaipur',also:[],start:'C-Scheme'}};
 let AREAS=ALL.blr;
 
-/* ---------- drawn avatars (no real people) ---------- */
+/* ---------- pictures: stock portraits for solo freelancers, invented logos for firms ---------- */
 const AV={};
 function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
 const SKIN=['#f1c7a3','#dca57c','#c68a62','#a86f4c','#8a5638'], HAIR=['#17120f','#2b1c14','#4a2e1f','#5b5b60'], TOP=['#2f6f8f','#b4533c','#6d5a9c','#3d7a57','#c08a2d','#44546a'], BG=['#fde7c7','#d7e8fb','#f8d8dd','#e4dcf7','#d9efe0','#fbe3d3'];
@@ -22,10 +22,19 @@ function head(x,y,s,h){const pick=(a,n)=>a[(h>>>n)%a.length], hair=pick(HAIR,3),
   const back=style===1?`<path d="M-17 2C-20 -26 20 -26 17 2L19 17H-19Z" fill="${hair}"/>`:style===2?`<circle cx="0" cy="-19" r="8" fill="${hair}"/>`:'';
   const top=style===3?`<path d="M-14 -5C-18 -22 -4 -23 0 -20C10 -25 18 -15 14 -4C8 -13 -6 -9 -14 -5Z" fill="${hair}"/>`:`<path d="M-14 -3C-16 -23 16 -23 14 -3C9 -12 -8 -13 -14 -3Z" fill="${hair}"/>`;
   return `<g transform="translate(${x} ${y}) scale(${s})">${back}<path d="M-24 40C-22 14 22 14 24 40Z" fill="${pick(TOP,11)}"/><rect x="-5" y="8" width="10" height="11" fill="${pick(SKIN,0)}"/><ellipse cx="0" cy="-2" rx="13" ry="15" fill="${pick(SKIN,0)}"/>${top}<circle cx="-5" cy="-1" r="1.6" fill="#222"/><circle cx="5" cy="-1" r="1.6" fill="#222"/><path d="M-4 6Q0 9 4 6" stroke="#222" stroke-width="1.3" fill="none"/></g>`;}
+// Portraits are shared out in turn, so the same face repeats as rarely as possible within one search.
+let shots=null;
+function portrait(p){
+  const all=window.FL_PHOTOS||[]; if(!all.length)return null;
+  if(!shots){shots={};const turn={},sets={a:all.filter(x=>x.set==='a'),b:all.filter(x=>x.set==='b')};
+    P.filter(x=>x.kind==='solo').forEach(x=>{const k=FL_SET_A.has(x.name.split(' ')[0])?'a':'b', g=x.city+x.prof+k;
+      if(!(g in turn))turn[g]=hash(g)%sets[k].length; shots[x.id]=sets[k][turn[g]++%sets[k].length];});}
+  return shots[p.id];}
 function avatar(p){
   if(AV[p.id])return AV[p.id];
-  const h=hash(p.id+p.name);
-  const art=`<rect width="64" height="64" fill="${BG[h%BG.length]}"/>${head(32,32,1.15,h)}`;
+  const h=hash(p.id+p.name), shot=p.kind==='solo'&&portrait(p);
+  if(shot)return AV[p.id]=shot.file;
+  const art=p.kind!=='solo'?FL_LOGO(p,h):`<rect width="64" height="64" fill="${BG[h%BG.length]}"/>${head(32,32,1.15,h)}`;
   return AV[p.id]='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${art}</svg>`);
 }
 const face=p=>`<img class="av" src="${avatar(p)}" alt="">`;
@@ -132,8 +141,8 @@ function drawPins(){
   const v=map.latLngToContainerPoint(S.venue);boxes.push([v.x-14,v.y-14,v.x+14,v.y+14]);
   const rank=p=>(p.id===sel?0:p.id===hover?3:isFree(p)?1:2); // hovered last, so it never pushes others away
   shown.slice().sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
-    const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+48;
-    const full=[pt.x-w/2-GAP,pt.y-16-GAP,pt.x+w/2+GAP,pt.y+16+GAP];
+    const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+54;
+    const full=[pt.x-w/2-GAP,pt.y-19-GAP,pt.x+w/2+GAP,pt.y+19+GAP];
     const hits=a=>boxes.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]);
     const forced=p.id===sel||p.id===hover;
     if(!forced&&hits(full))return; // no room yet: this pin appears once you zoom in
@@ -189,6 +198,7 @@ function drawDetail(){
   else action=`<button class="primary" data-day="${Math.round((nextFree(p)-today)/DAY)}">Booked that day. Switch to ${fmt(nextFree(p))}</button>`;
   $('detail').innerHTML=`<button class="close" data-act="back" aria-label="Close details">×</button>
    <div class="head">${face(p)}<div><h2>${p.name}</h2><span class="fine">${PROF[p.prof]} · ${KIND[p.kind]}${p.team>1?' of '+p.team:''} · ${p.years} ${p.years===1?'year':'years'}</span></div></div>
+   ${p.kind==='solo'&&portrait(p)?`<p class="fine stock">Stock photo. The person shown is not this freelancer. <a href="${portrait(p).url}" target="_blank" rel="noopener">Photo by ${portrait(p).by}</a> on Unsplash.</p>`:p.kind==='solo'?'':'<p class="fine stock">Invented logo, not a real company.</p>'}
    <div class="signals"><div><span class="fine">Are they good?</span><strong>★ ${p.rating}</strong><span class="fine">${p.reviews} sample ratings</span></div>
    <div><span class="fine">Will it happen?</span><strong>${p.accept}% accepted</strong><span class="fine">replies in about ${reply(p.responds)}</span></div></div>
    <dl><dt>${S.dur==='half'?'Half day, 4 hours':'Full day, 8 hours'}</dt><dd>${money(rate(p))}</dd>
@@ -335,6 +345,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   map.invalidateSize();map.setView(S.venue,12);
   change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
 $('howBtn').onclick=()=>$('how').hidden=false;
+if((window.FL_PHOTOS||[]).length)$('credits').innerHTML='The people in the portraits have no link to the invented names, rates or ratings. Photos on Unsplash by '+FL_PHOTOS.map(x=>`<a href="${x.url}" target="_blank" rel="noopener">${x.by}</a>`).join(', ')+'.';
 $('howClose').onclick=()=>$('how').hidden=true;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&$('how').hidden&&intake.hidden&&cityStep.hidden){closePanel();return;}$('how').hidden=true;intake.hidden=true;}});
 
