@@ -154,9 +154,9 @@ function drawList(){
   const view=map.getBounds(), seen=shown.filter(p=>view.contains([p.lat,p.lng]));
   $('count').textContent=`${seen.length} on the map`;
   let note='';
-  if(seen.length<shown.length)note+=`<p class="fine pad">${seen.length?'':'No one in this part of the map. '}${shown.length} within ${S.km} km in total. <button class="all" data-act="fit">Show all</button></p>`;
+  if(seen.length<shown.length)note+=`<p class="fine pad">${seen.length?'':'No one in this part of the map. '}${shown.length}${S.rec?' recommended':''} within ${S.km} km in total. <button class="all" data-act="fit">Show all</button></p>`;
   if(shown.length<4){
-    const wider=P.filter(p=>passes(p,'km')).length-shown.length, rich=P.filter(p=>passes(p,'max')).length-shown.length, booked=P.filter(p=>passes(p,'free')).length-shown.length;
+    const now=P.filter(p=>passes(p)).length, wider=P.filter(p=>passes(p,'km')).length-now, rich=P.filter(p=>passes(p,'max')).length-now, booked=P.filter(p=>passes(p,'free')).length-now;
     const b=[];
     if(wider>0&&S.km<40)b.push(`<button class="chip" data-act="widen">${wider} more farther than ${S.km} km</button>`);
     if(rich>0)b.push(`<button class="chip" data-act="budget">${rich} more above your budget</button>`);
@@ -228,15 +228,19 @@ function controls(){
   $('fMax').value=S.max;$('oMax').textContent=S.max>=80000?'Any':short(S.max);
   $('fKm').value=S.km;$('oKm').textContent=S.km+' km';
   $('fRating').value=S.rating;$('fLang').value=S.lang;$('sort').value=S.sort;
-  for(const [id,on] of [['fFree',S.free],['fInstant',S.instant]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on);}
-  const pool=P.filter(p=>passes(p,'type'));
+  for(const [id,on] of [['fBest',!!S.rec],['fTop',S.rating>=HIGH],['fFree',S.free],['fInstant',S.instant]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on);}
+  const all=pool();
   document.querySelectorAll('.chip.type').forEach(b=>{const on=S.types.includes(b.dataset.type);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);
-    b.querySelector('b').textContent=pool.filter(p=>p.kind===b.dataset.type).length;});
+    b.querySelector('b').textContent=all.filter(p=>p.kind===b.dataset.type).length;});
   $('editSearch').innerHTML=`<span>${CITY[S.city].name} · ${S.prof==='all'?'Anyone':PROF[S.prof]} · ${fmt(addDays(S.offset))} · ${S.area} · ${S.dur} day</span><em>Change</em>`;
 }
+const PICKS=20, HIGH=4.8; // quick filters: the 20 most recommended, and ratings of 4.8 and up
+function pool(){ // everyone who matches, before the solo, agency and network buttons
+  const a=P.filter(p=>passes(p,'type')); if(!S.rec)return a;
+  return a.map(p=>[score(p),p]).sort((x,y)=>y[0]-x[0]).slice(0,PICKS).map(x=>x[1]);}
 function render(){
   drawCity();
-  shown=P.filter(p=>passes(p));
+  shown=pool().filter(p=>S.types.includes(p.kind));
   if(S.sort==='best'){const v=new Map(shown.map(p=>[p,score(p)]));shown.sort((a,b)=>v.get(b)-v.get(a));}
   else shown.sort(SORT[S.sort]);
   if(sel&&!P.some(p=>p.id===sel&&(S.prof==='all'||p.prof===S.prof)))sel=null;
@@ -270,12 +274,14 @@ $('fDate').onchange=e=>{if(e.target.value)change({offset:offsetOf(e.target.value
 $('fMax').oninput=e=>change({max:+e.target.value});
 $('fKm').oninput=e=>change({km:+e.target.value});
 $('fKm').onchange=()=>fitRing();
+$('fBest').onclick=()=>change({rec:!S.rec,sort:S.rec&&S.rating>=HIGH?'rating':'best'});
+$('fTop').onclick=()=>S.rating>=HIGH?change({rating:0,sort:'best'}):change({rating:HIGH,sort:'rating'});
 $('fFree').onclick=()=>change({free:!S.free});
 $('fInstant').onclick=()=>change({instant:!S.instant});
 $('fRating').onchange=e=>change({rating:+e.target.value});
 $('fLang').onchange=e=>change({lang:e.target.value});
 $('sort').onchange=e=>change({sort:e.target.value});
-$('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:''});
+$('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:'',rec:false});
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id);};
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
 $('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
