@@ -39,7 +39,7 @@ const fmt=(d,o)=>d.toLocaleDateString('en-IN',o||{weekday:'short',day:'numeric',
 const money=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const short=n=>'₹'+(n>=1000?(Math.round(n/100)/10)+'k':n);
 
-const base={city:'blr',prof:'photo',types:['solo','agency','network'],offset:2,dur:'full',max:80000,km:15,free:false,instant:false,rating:0,lang:'',sort:'best',venue:ALL.blr.Indiranagar.slice(),area:'Indiranagar',bounds:null};
+const base={city:'blr',prof:'photo',types:['solo','agency','network'],offset:2,dur:'full',max:80000,km:15,free:false,instant:false,rating:0,lang:'',sort:'best',venue:ALL.blr.Indiranagar.slice(),area:'Indiranagar'};
 let S=Object.assign({},base,{types:base.types.slice(),venue:base.venue.slice()});
 let limit=60, sel=null, hover=null, held=null, timer=null, shown=[];
 
@@ -68,7 +68,6 @@ function passes(p,skip){
   if(S.instant&&!p.instant)return false;
   if(p.rating<S.rating)return false;
   if(S.lang&&!p.langs.includes(S.lang))return false;
-  if(S.bounds&&!S.bounds.contains([p.lat,p.lng]))return false;
   return true;
 }
 /* ---------- sample analytics and recommendations (all invented) ---------- */
@@ -123,7 +122,7 @@ function drawCity(){
 const ring=L.circle(S.venue,{radius:S.km*1000,color:'#b9bdc4',weight:1.2,dashArray:'4 7',fill:false,interactive:false}).addTo(map);
 const reach=L.circle(S.venue,{radius:1,color:'#8d9097',weight:1.2,fill:false,interactive:false});
 const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. Drag to move.',icon:L.divIcon({className:'pinbox',iconSize:[20,20],html:'<div class="you"></div>'})}).addTo(map);
-you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';S.bounds=null;render();});
+you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';render();});
 
 const layer=L.layerGroup().addTo(map), marks={};
 const GAP=9; // clear space around each rate
@@ -139,9 +138,9 @@ function drawPins(){
     const forced=p.id===sel||p.id===hover;
     const mode=forced||(isFree(p)&&!hits(full))?'':'dot'; // crowded or booked people become small dots
     if(mode!=='dot')boxes.push(full);
-    const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',mode].join(' ');
-    const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?1500:mode==='dot'?0:500,title:`${p.name}, ${money(rate(p))}${isFree(p)?'':', booked'}`,
-      icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span></div>`})}).addTo(layer);
+    const cls=['pin','b'+band(p,c),isFree(p)?'':'booked',forced?'sel':'',mode,pt.y<56?'low':''].join(' ');
+    const m=L.marker([p.lat,p.lng],{zIndexOffset:forced?2500:mode==='dot'?0:500,riseOnHover:true,riseOffset:3000,
+      icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="${cls}"><img src="${avatar(p)}" alt=""><span>${text}</span><em class="name">${p.name}${mode==='dot'?' · '+text:''}${isFree(p)?'':' · booked'}</em></div>`})}).addTo(layer);
     m.on('click',()=>open(p.id));marks[p.id]=m;
   });
   const rows=[['b0','Lower',`under ${short(c[0])}`],['b1','Middle',`${short(c[0])} to under ${short(c[1])}`],['b2','Higher',`${short(c[1])} or more`],['off','Booked','not free that day']];
@@ -152,9 +151,10 @@ function drawPins(){
 /* ---------- list ---------- */
 function drawList(){
   const c=cuts();
-  $('count').textContent=`${shown.length} ${shown.length===1?'result':'results'} within ${S.km} km`;
+  const view=map.getBounds(), seen=shown.filter(p=>view.contains([p.lat,p.lng]));
+  $('count').textContent=`${seen.length} on the map`;
   let note='';
-  if(S.bounds)note+=`<div class="note">Showing only the map area. <button class="chip" data-act="clearArea">Show all within ${S.km} km</button></div>`;
+  if(seen.length<shown.length)note+=`<p class="fine pad">${seen.length?'':'No one in this part of the map. '}${shown.length} within ${S.km} km in total. <button class="all" data-act="fit">Show all</button></p>`;
   if(shown.length<4){
     const wider=P.filter(p=>passes(p,'km')).length-shown.length, rich=P.filter(p=>passes(p,'max')).length-shown.length, booked=P.filter(p=>passes(p,'free')).length-shown.length;
     const b=[];
@@ -165,13 +165,13 @@ function drawList(){
   }
   $('why').hidden=S.sort!=='best';
   $('notice').innerHTML=note;
-  $('list').innerHTML=shown.slice(0,limit).map((p,i)=>`<li><button class="row-p${p.id===hover?' hi':''}${p.id===sel?' on':''}"${p.id===sel?' aria-current="true"':''} data-id="${p.id}">
+  $('list').innerHTML=seen.slice(0,limit).map(p=>`<li><button class="row-p${p.id===hover?' hi':''}${p.id===sel?' on':''}"${p.id===sel?' aria-current="true"':''} data-id="${p.id}">
     ${face(p)}
-    <span>${S.sort==='best'&&i<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
+    <span>${S.sort==='best'&&shown.indexOf(p)<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
     <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
     <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}</span>
     <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
-    (shown.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${shown.length-limit} left)</button></li>`:'');
+    (seen.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${seen.length-limit} left)</button></li>`:'');
 }
 
 /* ---------- detail ---------- */
@@ -268,13 +268,14 @@ document.querySelectorAll('.chip.type').forEach(b=>b.onclick=()=>{const t=b.data
 $('fProf').onchange=e=>{sel=null;change({prof:e.target.value});};
 $('fDate').onchange=e=>{if(e.target.value)change({offset:offsetOf(e.target.value)});};
 $('fMax').oninput=e=>change({max:+e.target.value});
-$('fKm').oninput=e=>change({km:+e.target.value,bounds:null});
+$('fKm').oninput=e=>change({km:+e.target.value});
+$('fKm').onchange=()=>fitRing();
 $('fFree').onclick=()=>change({free:!S.free});
 $('fInstant').onclick=()=>change({instant:!S.instant});
 $('fRating').onchange=e=>change({rating:+e.target.value});
 $('fLang').onchange=e=>change({lang:e.target.value});
 $('sort').onchange=e=>change({sort:e.target.value});
-$('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:'',bounds:null});
+$('reset').onclick=()=>change({types:['solo','agency','network'],max:80000,km:15,free:false,instant:false,rating:0,lang:''});
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.id);};
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
 $('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
@@ -287,16 +288,14 @@ const act=e=>{const b=e.target.closest('[data-act],[data-day]');if(!b)return;
   if(a==='confirm'){held.done=true;drawDetail();}
   if(a==='release'){held=null;drawDetail();}
   if(a==='more'){limit+=60;drawList();}
-  if(a==='widen')change({km:40});
+  if(a==='widen'){change({km:40});fitRing();}
   if(a==='budget')change({max:80000});
   if(a==='booked')change({free:false});
-  if(a==='clearArea')change({bounds:null});
+  if(a==='fit')fitRing();
 };
 $('side').addEventListener('click',act);$('detail').addEventListener('click',act);
-let moved=false;
-map.on('dragstart',()=>moved=true);
-map.on('moveend zoomend',()=>{drawPins();if(moved)$('searchArea').hidden=false;});
-$('searchArea').onclick=()=>{moved=false;$('searchArea').hidden=true;sel=null;change({bounds:map.getBounds()});};
+map.on('moveend',()=>{limit=60;drawPins();drawList();if(!sel)$('side').scrollTop=0;}); // the list follows the map
+function fitRing(){map.fitBounds(L.latLng(S.venue).toBounds(S.km*2000));}
 
 const intake=$('intake'), cityStep=$('cityStep');
 $('cityList').innerHTML=Object.values(CITY).map(c=>`<option value="${c.name}">`).join('');
@@ -309,8 +308,8 @@ function findCity(text){const t=text.trim().toLowerCase();if(!t)return null;
 function askCity(){intake.hidden=true;cityStep.hidden=false;$('cityErr').hidden=true;$('iCity').value='';$('iCity').focus();}
 function setCity(k){
   limit=60;
-  if(k!==S.city){S.city=k;S.area=CITY[k].start;S.venue=ALL[k][S.area].slice();S.lang='';S.bounds=null;sel=null;held=null;}
-  drawCity();map.setView(S.venue,12);moved=false;$('searchArea').hidden=true;render();}
+  if(k!==S.city){S.city=k;S.area=CITY[k].start;S.venue=ALL[k][S.area].slice();S.lang='';sel=null;held=null;}
+  drawCity();map.setView(S.venue,12);render();}
 function pickCity(k){cityStep.hidden=true;setCity(k);showIntake();}
 $('fCity').innerHTML=Object.entries(CITY).map(([k,c])=>`<option value="${k}">${c.name}</option>`).join('');
 $('fCity').onchange=e=>setCity(e.target.value);
@@ -328,17 +327,16 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   intake.hidden=true;sel=null;held=null;
   if(!keep){S.area=area;S.venue=AREAS[area].slice();}
   map.invalidateSize();map.setView(S.venue,12);
-  change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full',bounds:null});
-  moved=false;$('searchArea').hidden=true;};
+  change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
 $('howBtn').onclick=()=>$('how').hidden=false;
 $('howClose').onclick=()=>$('how').hidden=true;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&$('how').hidden&&intake.hidden&&cityStep.hidden){closePanel();return;}$('how').hidden=true;intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
-  if(data&&data.S){Object.assign(S,data.S,{bounds:null});intake.hidden=true;cityStep.hidden=true;render();map.setView(S.venue,12);}
+  if(data&&data.S){Object.assign(S,data.S);intake.hidden=true;cityStep.hidden=true;render();map.setView(S.venue,12);}
   else{render();askCity();}
 }
-window.claude?.hot?.snapshot?.(()=>intake.hidden&&cityStep.hidden?{S:Object.assign({},S,{bounds:null})}:{});
+window.claude?.hot?.snapshot?.(()=>intake.hidden&&cityStep.hidden?{S:Object.assign({},S)}:{});
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 })();
