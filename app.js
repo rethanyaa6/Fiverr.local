@@ -178,17 +178,79 @@ function drawList(){
     ${face(p)}
     <span>${S.sort==='best'&&shown.indexOf(p)<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
     <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
-    <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}</span>
+    <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}${(CHATS[p.id]||[]).some(m=>m.me)?' <span class="tag chatted">Chat started</span>':''}</span>
     <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
     (seen.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${seen.length-limit} left)</button></li>`:'');
 }
 
+/* ---------- sample chat: replies are written here from the listing's own data, nothing is sent ---------- */
+const CHATS={}, DRAFTS={}, typing=new Set();
+let chatting=false;
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const callName=p=>p.kind==='solo'?p.name.split(' ')[0]:p.name;
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function questions(p){return [`Are you free on ${fmt(addDays(S.offset))}?`,'What is the total price?','Can you travel to my venue?','How much experience do you have?','Which languages do you speak?'];}
+function answer(p,text){
+  const t=text.toLowerCase(), solo=p.kind==='solo', I=solo?'I':'We', my=solo?'my':'our', am=solo?"I'm":"We're", day=fmt(addDays(S.offset)), len=S.dur==='half'?'half day':'full day';
+  const free=isFree(p), trip=travel(p), out=[];
+  if(/discount|cheaper|negotia|lower|too (much|expensive|high)|best price/.test(t))
+    out.push(S.dur==='half'?`${money(p.halfRate)} for a half day is ${my} lowest rate.`:`If you need less time, a half day is ${money(p.halfRate)} instead of ${money(p.dayRate)} for a full day.`);
+  else if(/price|cost|\brates?\b|charge|how much (is|are|do|would|will|for)|quote|total|budget|\bfees?\b/.test(t))
+    out.push(trip?`A ${len} on ${day} is ${money(rate(p))}, plus ${money(trip)} for travel. That makes ${money(total(p))} in total.`:`A ${len} on ${day} is ${money(total(p))} in total, with travel included.`);
+  if(/\bbook\b|\bhold\b|confirm|reserve|hire/.test(t))
+    out.push(free?`To book ${day}, go back to ${my} profile and choose the hold button. ${p.instant?'You can confirm it straight away.':`${I} would then reply to your request.`}`:`${am} already booked on ${day}. The next free day is ${fmt(nextFree(p))}.`);
+  else if(/\bfree\b|availab|\bdates?\b|\bbusy\b/.test(t))
+    out.push(free?`Yes, ${am==="I'm"?am:"we're"} free on ${day}.`:`Sorry, ${am==="I'm"?am:"we're"} booked on ${day}. The next free day is ${fmt(nextFree(p))}.`);
+  if(/travel|venue|\bcome\b|\bfar\b|where|locat|based|distance|address/.test(t))
+    out.push(`${dist(p)>p.travelKm?`Sorry, your venue is too far for ${solo?'me':'us'}.`:`Yes, your venue is about ${mins(dist(p))} minutes away.`} ${am} based around ${p.area} and ${solo?'I':'we'} travel up to ${p.travelKm} km.`);
+  if(/experience|years|portfolio|past work|previous|review|rating|how good/.test(t))
+    out.push(`${I} have ${p.years} ${p.years===1?'year':'years'} of experience and ${stats(p).jobs} jobs done, with a rating of ${p.rating} from ${p.reviews} people.`);
+  if(/language|speak|hindi|english|kannada|tamil|telugu|marathi|bengali|gujarati|malayalam|punjabi|urdu/.test(t))
+    out.push(`${I} speak ${list(p.langs)}.`);
+  if(/\bteam\b|how many (people|of you)|members/.test(t))
+    out.push(p.team>1?`There are ${p.team} of us.`:'I work alone.');
+  if(out.length)return out.slice(0,3).join(' ');
+  if(/thank|great|perfect|^ok(ay)?\b/.test(t))return `You're welcome. Ask ${solo?'me':'us'} anything else about the day.`;
+  if(/^(hi|hello|hey|namaste)\b/.test(t))return `Hello! Would you like to know about ${my} dates, price or travel?`;
+  return 'This is a sample chat, so it only has answers about dates, price, travel, experience, languages and booking.';
+}
+function openChat(){
+  const p=P.find(x=>x.id===sel);
+  if(!CHATS[p.id])CHATS[p.id]=[{text:p.kind==='solo'?`Hi, I'm ${callName(p)}. What are you planning?`:`Hi, this is the team at ${p.name}. What are you planning?`}];
+  chatting=true;drawDetail();if(!phone())$('chatText').focus({preventScroll:true});else $('detail').focus({preventScroll:true});}
+function closeChat(){chatting=false;drawDetail();drawList();$('detail').scrollTop=0;const b=$('detail').querySelector('[data-act=chat]');if(b)b.focus({preventScroll:true});}
+function say(text){
+  const p=P.find(x=>x.id===sel);text=text.trim();
+  if(!p||!text||typing.has(p.id))return false;
+  const back=answer(p,text);
+  CHATS[p.id].push({me:true,text});typing.add(p.id);drawLog(p);
+  setTimeout(()=>{typing.delete(p.id);CHATS[p.id].push({text:back});if(chatting&&sel===p.id)drawLog(p);},900);
+  return true;}
+function drawLog(p){
+  const log=$('chatLog'), msgs=CHATS[p.id], asked=msgs.filter(m=>m.me).map(m=>m.text);
+  log.innerHTML=msgs.map(m=>`<p class="msg${m.me?' me':''}"><span class="sr">${m.me?'You':esc(callName(p))}: </span>${esc(m.text)}</p>`).join('')+(typing.has(p.id)?`<p class="msg dots" aria-label="${callName(p)} is typing"><i></i><i></i><i></i></p>`:'');
+  $('chatAsk').innerHTML=questions(p).filter(q=>!asked.includes(q)).slice(0,3).map(q=>`<button class="chip" type="button" data-ask="${q}">${q}</button>`).join('');
+  $('chatSend').disabled=typing.has(p.id);
+  log.scrollTop=log.scrollHeight;}
+function drawChat(p){
+  const typingHere=document.activeElement===$('chatText');
+  $('detail').innerHTML=`<div class="chathead"><button class="close" data-act="unchat" aria-label="Back to profile">‹</button>${face(p)}<div><h2>${p.name}</h2><span class="fine">${fmt(addDays(S.offset))} · ${S.dur} day · ${money(total(p))}</span></div><button class="close" data-act="back" aria-label="Close details">×</button></div>
+   <p class="fine chatnote">Sample chat with automatic replies. Nothing is sent to anyone.${p.kind==='solo'&&portrait(p)?' Stock photo.':''}</p>
+   <div id="chatLog" role="log" tabindex="0" aria-label="Chat with ${p.name}"></div>
+   <div id="chatAsk"></div>
+   <form id="chatForm"><input id="chatText" type="text" maxlength="300" autocomplete="off" placeholder="Write a message" aria-label="Write a message"><button id="chatSend" type="submit">Send</button></form>`;
+  const box=$('chatText');box.value=DRAFTS[p.id]||'';box.oninput=()=>{DRAFTS[p.id]=box.value;};
+  $('chatForm').onsubmit=e=>{e.preventDefault();if(say(box.value)){box.value='';DRAFTS[p.id]='';}};
+  drawLog(p);if(typingHere)box.focus({preventScroll:true});}
+
 /* ---------- detail ---------- */
 function drawDetail(){
-  const p=P.find(x=>x.id===sel);
+  const p=P.find(x=>x.id===sel);if(!p)chatting=false;
+  $('detail').classList.toggle('chat',!!p&&chatting);
   $('detail').hidden=!p;document.querySelector('.mapwrap').classList.toggle('open',!!p);
   if(!p){map.removeLayer(reach);return;}
   reach.setLatLng([p.lat,p.lng]).setRadius(p.travelKm*1000).addTo(map);
+  if(chatting){drawChat(p);return;}
   const free=isFree(p), start=Math.max(0,S.offset-3);
   let cal='';for(let o=start;o<start+14;o++){const d=addDays(o);cal+=`<button data-day="${o}" class="${isFree(p,o)?'':'off'} ${o===S.offset?'cur':''}" aria-label="${fmt(d)}, ${isFree(p,o)?'free':'booked'}">${fmt(d,{weekday:'narrow'})}<b>${d.getDate()}</b></button>`;}
   let action;
@@ -205,6 +267,7 @@ function drawDetail(){
    <dt>Travel, about ${mins(dist(p))} min each way</dt><dd>${travel(p)?money(travel(p)):'Included'}</dd>
    <dt class="total">Total for ${fmt(addDays(S.offset))}</dt><dd class="total">${money(total(p))}</dd></dl>
    ${action}
+   <button class="chatbtn" data-act="chat">${(CHATS[p.id]||[]).some(m=>m.me)?'Continue chat':'Chat'} with ${callName(p)}</button>
    ${analytics(p)}
    <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
    <h3>Good to know</h3><dl><dt>Based around</dt><dd>${p.area}</dd><dt>Travels up to</dt><dd>${p.travelKm} km</dd><dt>Minimum booking</dt><dd>${p.minHours} hours</dd><dt>Speaks</dt><dd>${p.langs.join(', ')}</dd></dl>
@@ -258,8 +321,8 @@ function render(){
   ring.setLatLng(S.venue).setRadius(S.km*1000);you.setLatLng(S.venue);
   controls();drawList();drawDetail();drawPins();
 }
-function open(id){sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawList();drawPins();
-  $('detail').scrollTop=0;$('detail').focus({preventScroll:true});
+function open(id){if(id!==sel)chatting=false;sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawList();drawPins();
+  if(!chatting){$('detail').scrollTop=0;$('detail').focus({preventScroll:true});}
   const row=$('list').querySelector('.on');if(row&&!phone())row.scrollIntoView({block:'nearest'});
   showPin(P.find(p=>p.id===id));}
 const phone=()=>matchMedia('(max-width:820px)').matches;
@@ -267,7 +330,7 @@ function showPin(p){ // move the map only if the panel or an edge hides the pin
   const at=map.latLngToContainerPoint([p.lat,p.lng]), size=map.getSize(), panel=$('detail').getBoundingClientRect(), box=map.getContainer().getBoundingClientRect();
   const left=phone()?0:panel.right-box.left+12, bottom=phone()?panel.top-box.top:size.y, edge=phone()?25:50;
   if(at.x<left+60||at.x>size.x-60||at.y<edge||at.y>bottom-edge)map.panBy([at.x-(left+size.x)/2,at.y-bottom/2]);}
-function closePanel(){const id=sel;sel=null;held=null;render();const b=$('list').querySelector(`[data-id="${id}"]`);if(b)b.focus({preventScroll:true});}
+function closePanel(){const id=sel;sel=null;chatting=false;held=null;render();const b=$('list').querySelector(`[data-id="${id}"]`);if(b)b.focus({preventScroll:true});}
 function change(patch){Object.assign(S,patch);limit=60;if('offset' in patch||'dur' in patch)held=null;render();}
 
 /* ---------- events ---------- */
@@ -296,10 +359,13 @@ $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
 $('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
 $('list').onmouseleave=()=>setHover(null);
-const act=e=>{const b=e.target.closest('[data-act],[data-day]');if(!b)return;
+const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask]');if(!b)return;
+  if(b.dataset.ask){say(b.dataset.ask);if(!phone())$('chatText').focus({preventScroll:true});return;}
   if(b.dataset.day!==undefined){change({offset:+b.dataset.day});return;}
   const a=b.dataset.act;
   if(a==='back')closePanel();
+  if(a==='chat')openChat();
+  if(a==='unchat')closeChat();
   if(a==='hold'){held={id:sel,until:Date.now()+600000};drawDetail();}
   if(a==='confirm'){held.done=true;drawDetail();}
   if(a==='release'){held=null;drawDetail();}
@@ -344,7 +410,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   if(!keep){S.area=area;S.venue=AREAS[area].slice();}
   map.invalidateSize();map.setView(S.venue,12);
   change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){closePanel();return;}intake.hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){chatting?closeChat():closePanel();return;}intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
