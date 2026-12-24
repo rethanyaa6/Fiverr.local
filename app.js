@@ -140,7 +140,8 @@ function drawPins(){
   const c=cuts(), boxes=[];
   const v=map.latLngToContainerPoint(S.venue);boxes.push([v.x-14,v.y-14,v.x+14,v.y+14]);
   const rank=p=>(p.id===sel?0:p.id===hover?3:isFree(p)?1:2); // hovered last, so it never pushes others away
-  shown.slice().sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
+  drawCafes();
+  shown.filter(p=>mode!=='meet'||p.id===sel).sort((a,b)=>rank(a)-rank(b)).forEach(p=>{
     const pt=map.latLngToContainerPoint([p.lat,p.lng]), text=short(rate(p)), w=text.length*7.6+54;
     const full=[pt.x-w/2-GAP,pt.y-19-GAP,pt.x+w/2+GAP,pt.y+19+GAP];
     const hits=a=>boxes.some(b=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1]);
@@ -178,18 +179,18 @@ function drawList(){
     ${face(p)}
     <span>${S.sort==='best'&&shown.indexOf(p)<3&&isFree(p)?'<em class="top3">Recommended</em>':''}<strong>${p.name}</strong><small>${S.prof==='all'?PROF[p.prof]+' · ':''}${KIND[p.kind]}${p.team>1?', '+p.team+' people':''}</small>
     <small>★ ${p.rating} (${p.reviews}) · ${p.area} · about ${mins(dist(p))} min</small>
-    <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}${(CHATS[p.id]||[]).some(m=>m.me)?' <span class="tag chatted">Chat started</span>':''}</span>
+    <span class="tag ${isFree(p)?'free':'busy'}">${isFree(p)?'Free '+fmt(addDays(S.offset)):'Next free '+fmt(nextFree(p))}</span>${p.instant?' <span class="tag free">Instant book</span>':''}${(CHATS[p.id]||[]).some(m=>m.me)?' <span class="tag chatted">Chat started</span>':''}${MEETS[p.id]?` <span class="tag chatted">Meeting ${fmt(addDays(MEETS[p.id].day))}</span>`:PREF[pref(p)].tag?` <span class="tag meets">${PREF[pref(p)].tag}</span>`:''}</span>
     <span class="price"><strong><i class="key b${band(p,c)}"></i>${money(rate(p))}</strong><small>${S.dur==='half'?'half day':'per day'}</small><small>${travel(p)?'+ '+money(travel(p))+' travel':'travel included'}</small></span></button></li>`).join('')+
     (seen.length>limit?`<li class="more"><button class="secondary" data-act="more">Show more (${seen.length-limit} left)</button></li>`:'');
 }
 
 /* ---------- sample chat: replies are written here from the listing's own data, nothing is sent ---------- */
 const CHATS={}, DRAFTS={}, typing=new Set();
-let chatting=false;
+let mode=''; // what the details panel shows: '' profile, 'chat' or 'meet'
 const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const callName=p=>p.kind==='solo'?p.name.split(' ')[0]:p.name;
 const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
-function questions(p){return [`Are you free on ${fmt(addDays(S.offset))}?`,'What is the total price?','Can you travel to my venue?','How much experience do you have?','Which languages do you speak?'];}
+function questions(p){return [`Are you free on ${fmt(addDays(S.offset))}?`,'What is the total price?',...(MEETS[p.id]?[]:['Can we meet first?']),'Can you travel to my venue?','How much experience do you have?','Which languages do you speak?'];}
 function answer(p,text){
   const t=text.toLowerCase(), solo=p.kind==='solo', I=solo?'I':'We', my=solo?'my':'our', am=solo?"I'm":"We're", day=fmt(addDays(S.offset)), len=S.dur==='half'?'half day':'full day';
   const free=isFree(p), trip=travel(p), out=[];
@@ -201,7 +202,9 @@ function answer(p,text){
     out.push(free?`To book ${day}, go back to ${my} profile and choose the hold button. ${p.instant?'You can confirm it straight away.':`${I} would then reply to your request.`}`:`${am} already booked on ${day}. The next free day is ${fmt(nextFree(p))}.`);
   else if(/\bfree\b|availab|\bdates?\b|\bbusy\b/.test(t))
     out.push(free?`Yes, ${am==="I'm"?am:"we're"} free on ${day}.`:`Sorry, ${am==="I'm"?am:"we're"} booked on ${day}. The next free day is ${fmt(nextFree(p))}.`);
-  if(/travel|venue|\bcome\b|\bfar\b|where|locat|based|distance|address/.test(t))
+  const wantsMeet=/\bmeet|caf[eé]|coffee/.test(t);
+  if(wantsMeet)out.push(MEETS[p.id]?`Our café meeting is on ${fmt(addDays(MEETS[p.id].day))} at ${MEETS[p.id].time.name}, at ${MEETS[p.id].cafe.name}. You can change it from ${my} profile.`:`${PREF[pref(p)].say(I,my)} ${free?'Choose Meet first to pick a café halfway between us.':`${am} booked on ${day}, so pick another booking date first.`}`);
+  if(!wantsMeet&&/travel|venue|\bcome\b|\bfar\b|where|locat|based|distance|address/.test(t))
     out.push(`${dist(p)>p.travelKm?`Sorry, your venue is too far for ${solo?'me':'us'}.`:`Yes, your venue is about ${mins(dist(p))} minutes away.`} ${am} based around ${p.area} and ${solo?'I':'we'} travel up to ${p.travelKm} km.`);
   if(/experience|years|portfolio|past work|previous|review|rating|how good/.test(t))
     out.push(`${I} have ${p.years} ${p.years===1?'year':'years'} of experience and ${stats(p).jobs} jobs done, with a rating of ${p.rating} from ${p.reviews} people.`);
@@ -212,29 +215,31 @@ function answer(p,text){
   if(out.length)return out.slice(0,3).join(' ');
   if(/thank|great|perfect|^ok(ay)?\b/.test(t))return `You're welcome. Ask ${solo?'me':'us'} anything else about the day.`;
   if(/^(hi|hello|hey|namaste)\b/.test(t))return `Hello! Would you like to know about ${my} dates, price or travel?`;
-  return 'This is a sample chat, so it only has answers about dates, price, travel, experience, languages and booking.';
+  return 'This is a sample chat, so it only has answers about dates, price, travel, experience, languages, meeting first and booking.';
 }
+function startChat(p){
+  if(!CHATS[p.id])CHATS[p.id]=[{text:p.kind==='solo'?`Hi, I'm ${callName(p)}. What are you planning?`:`Hi, this is the team at ${p.name}. What are you planning?`}];}
 function openChat(){
-  const p=P.find(x=>x.id===sel);
-  if(!CHATS[p.id])CHATS[p.id]=[{text:p.kind==='solo'?`Hi, I'm ${callName(p)}. What are you planning?`:`Hi, this is the team at ${p.name}. What are you planning?`}];
-  chatting=true;drawDetail();if(!phone())$('chatText').focus({preventScroll:true});else $('detail').focus({preventScroll:true});}
-function closeChat(){chatting=false;drawDetail();drawList();$('detail').scrollTop=0;const b=$('detail').querySelector('[data-act=chat]');if(b)b.focus({preventScroll:true});}
+  startChat(P.find(x=>x.id===sel));mode='chat';drawDetail();drawPins();if(!phone())$('chatText').focus({preventScroll:true});else $('detail').focus({preventScroll:true});}
+function closeMode(){const was=mode;mode='';drawDetail();drawList();drawPins();$('detail').scrollTop=0;const b=$('detail').querySelector(`[data-act=${was}]`);if(b)b.focus({preventScroll:true});}
 function say(text){
   const p=P.find(x=>x.id===sel);text=text.trim();
   if(!p||!text||typing.has(p.id))return false;
   const back=answer(p,text);
-  CHATS[p.id].push({me:true,text});typing.add(p.id);drawLog(p);
-  setTimeout(()=>{typing.delete(p.id);CHATS[p.id].push({text:back});if(chatting&&sel===p.id)drawLog(p);},900);
+  CHATS[p.id].push({me:true,text});answerLater(p,back);
   return true;}
+function answerLater(p,back){
+  typing.add(p.id);drawLog(p);
+  setTimeout(()=>{typing.delete(p.id);CHATS[p.id].push({text:back});if(mode==='chat'&&sel===p.id)drawLog(p);},900);}
 function drawLog(p){
   const log=$('chatLog'), msgs=CHATS[p.id], asked=msgs.filter(m=>m.me).map(m=>m.text);
   log.innerHTML=msgs.map(m=>`<p class="msg${m.me?' me':''}"><span class="sr">${m.me?'You':esc(callName(p))}: </span>${esc(m.text)}</p>`).join('')+(typing.has(p.id)?`<p class="msg dots" aria-label="${callName(p)} is typing"><i></i><i></i><i></i></p>`:'');
-  $('chatAsk').innerHTML=questions(p).filter(q=>!asked.includes(q)).slice(0,3).map(q=>`<button class="chip" type="button" data-ask="${q}">${q}</button>`).join('');
+  $('chatAsk').innerHTML=questions(p).filter(q=>!asked.includes(q)).slice(0,3).map(q=>`<button class="chip" type="button" data-ask="${q}">${q}</button>`).join('')+(isFree(p)&&!MEETS[p.id]?'<button class="chip green" type="button" data-act="meet">Meet first</button>':'');
   $('chatSend').disabled=typing.has(p.id);
   log.scrollTop=log.scrollHeight;}
 function drawChat(p){
   const typingHere=document.activeElement===$('chatText');
-  $('detail').innerHTML=`<div class="chathead"><button class="close" data-act="unchat" aria-label="Back to profile">‹</button>${face(p)}<div><h2>${p.name}</h2><span class="fine">${fmt(addDays(S.offset))} · ${S.dur} day · ${money(total(p))}</span></div><button class="close" data-act="back" aria-label="Close details">×</button></div>
+  $('detail').innerHTML=`<div class="chathead"><button class="close" data-act="unmode" aria-label="Back to profile">‹</button>${face(p)}<div><h2>${p.name}</h2><span class="fine">${fmt(addDays(S.offset))} · ${S.dur} day · ${money(total(p))}</span></div><button class="close" data-act="back" aria-label="Close details">×</button></div>
    <p class="fine chatnote">Sample chat with automatic replies. Nothing is sent to anyone.${p.kind==='solo'&&portrait(p)?' Stock photo.':''}</p>
    <div id="chatLog" role="log" tabindex="0" aria-label="Chat with ${p.name}"></div>
    <div id="chatAsk"></div>
@@ -243,14 +248,100 @@ function drawChat(p){
   $('chatForm').onsubmit=e=>{e.preventDefault();if(say(box.value)){box.value='';DRAFTS[p.id]='';}};
   drawLog(p);if(typingHere)box.focus({preventScroll:true});}
 
+/* ---------- meet first: a café roughly halfway, before the booking (cafés and preferences are invented) ---------- */
+const CUP='<svg class="cup" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h11v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" fill="currentColor"/><path d="M14 8.5h1.2a2 2 0 0 1 0 4H14M6.5 2.5v2M10.5 2.5v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const PREF={
+ first:{title:'Prefers to meet first',tag:'Prefers to meet first',say:I=>`${I} prefer to meet at a café before a booking.`},
+ open:{title:'Happy to meet first',say:I=>`${I==='I'?"I'm":"We're"} happy to meet at a café before a booking.`},
+ skip:{title:'Usually books without meeting',say:I=>`${I} usually go straight to booking, but ${I==='I'?'I':'we'} can meet if you'd like to.`}};
+const TIMES=[{at:9.5,name:'9:30 am',when:'in the morning'},{at:13,name:'1:00 pm',when:'around lunch'},{at:18.5,name:'6:30 pm',when:'in the evening'}];
+const FIRST={design:60,consult:60,arch:60,coord:55,photo:30,video:30,dj:20,print:10}; // % who prefer to meet first
+function pref(p){const n=hash('meet'+p.id)%100, f=FIRST[p.prof];return n<f?'first':n<f+(100-f)*.65?'open':'skip';}
+const likes=p=>hash('time'+p.id)%3;
+const NAME_A=['Copper','Monsoon','Banyan','Paper','Cardamom','Verandah','Marigold','Slow'], NAME_B=['Filter','Cup','Kettle','Lantern','Saucer','Tumbler','Roast','Corner'];
+const CAFES={}, MEETS={};
+let pick={};
+function cafes(){ // three invented cafés in each neighbourhood, each with its own name
+  if(CAFES[S.city])return CAFES[S.city];
+  const names=Object.keys(ALL[S.city]).sort(), from=hash(S.city)%64;
+  return CAFES[S.city]=names.flatMap((area,i)=>[0,1,2].map(k=>{const h=hash('cafe'+S.city+area+k), turn=(k*120+h%90)*Math.PI/180, far=.004+(h>>>9)%6/1000, c=ALL[S.city][area], n=(from+(i*3+k)*11)%64;
+    return {id:S.city+i+k,area,name:NAME_A[n%8]+' '+NAME_B[n>>3],lat:c[0]+Math.sin(turn)*far,lng:c[1]+Math.cos(turn)*far};}));
+}
+function halfway(p){ // a short trip for whoever travels further, close to even for both, and not far off the route; one café per neighbourhood
+  const used=new Set(), direct=dist(p);
+  return cafes().map(c=>{const you=km(S.venue,[c.lat,c.lng]), them=km([p.lat,p.lng],[c.lat,c.lng]);return {c,you,them,cost:Math.max(you,them)+.5*Math.abs(you-them)+.4*(you+them-direct)};})
+    .sort((a,b)=>a.cost-b.cost).filter(x=>!used.has(x.c.area)&&used.add(x.c.area)).slice(0,3);}
+function meetDays(p){ // up to five days before the booking; on a day with a job, only the evening works
+  const days=[], now=new Date().getHours()+2;
+  for(let o=Math.max(0,S.offset-5);o<S.offset;o++){const times=TIMES.filter(t=>(isFree(p,o)||t.at>18)&&(o>0||t.at>now));if(times.length)days.push({o,times});}
+  return days;}
+function choices(p){ // the current options, with what is picked kept valid
+  const spots=halfway(p), days=meetDays(p);
+  const spot=spots.find(x=>x.c.id===pick.cafe)||spots[0], day=days.find(d=>d.o===pick.day)||days.find(d=>d.times.includes(TIMES[likes(p)]))||days[0];
+  const time=day&&(day.times.find(t=>t.at===pick.time)||day.times.find(t=>t===TIMES[likes(p)])||day.times[0]);
+  return {spots,days,spot,day,time};}
+function openMeet(){
+  const p=P.find(x=>x.id===sel), m=MEETS[p.id];
+  pick=m?{cafe:m.cafe.id,day:m.day,time:m.time.at}:{};
+  mode='meet';drawDetail();drawPins();$('detail').focus({preventScroll:true});fitMeet(p);}
+function fitMeet(p){
+  const panel=$('detail').getBoundingClientRect(), box=map.getContainer().getBoundingClientRect(), small=phone();
+  map.fitBounds([S.venue,[p.lat,p.lng],...halfway(p).map(x=>[x.c.lat,x.c.lng])],{maxZoom:15,paddingTopLeft:small?[40,30]:[panel.right-box.left+60,70],paddingBottomRight:small?[40,Math.max(0,box.bottom-panel.top)+30]:[60,50]});}
+function invite(){
+  const p=P.find(x=>x.id===sel), {spot,day,time}=choices(p), solo=p.kind==='solo', moved=MEETS[p.id];
+  if(!day)return;
+  MEETS[p.id]={cafe:spot.c,day:day.o,time,you:spot.you,them:spot.them};
+  startChat(p);
+  const where=`${spot.c.name}, ${spot.c.area}`, when=`${fmt(addDays(day.o))} at ${time.name}`;
+  CHATS[p.id].push({me:true,text:`${moved?'Can we change our meeting to':'Can we meet before the booking? I suggest'} ${where}, on ${when}.`});
+  mode='chat';drawDetail();drawPins();drawList();
+  answerLater(p,`Yes, ${where} on ${when} works. ${solo?"I'm":"We're"} about ${mins(spot.them)} minutes away. See you there!`);}
+function cancelMeet(){
+  const p=P.find(x=>x.id===sel);delete MEETS[p.id];
+  CHATS[p.id].push({me:true,text:'I need to cancel our café meeting.'},{text:'No problem, the meeting is cancelled. You can still book the day.'});
+  drawDetail();drawPins();drawList();}
+function drawMeet(p){
+  const {spots,days,spot,day,time}=choices(p), who=callName(p), old=$('meetBody'), top=old?old.scrollTop:0;
+  const was=document.activeElement&&document.activeElement.dataset.pick;
+  const opt=(k,v,on,html,cls)=>`<button type="button" class="${cls}${on?' on':''}" aria-pressed="${on}" data-pick="${k}:${v}">${html}</button>`;
+  const body=!isFree(p)?`<div class="note">${p.name} is booked on ${fmt(addDays(S.offset))}. Go back to the profile and pick a day they are free.</div>`
+   :!days.length?`<div class="note">There is no time to meet before ${fmt(addDays(S.offset))}. Pick a later booking date to meet first.</div>`
+   :`<h3>Cafés roughly halfway</h3>${spots.map((x,i)=>opt('cafe',x.c.id,x===spot,`${CUP}<span>${i?'':'<em class="top3">Best halfway</em>'}<strong>${x.c.name}</strong><small>${x.c.area}</small><small>From your venue ${mins(x.you)} min · ${who} ${mins(x.them)} min</small></span>`,'cafe')).join('')}
+     <h3>Day, before your booking on ${fmt(addDays(S.offset))}</h3><div class="opts">${days.map(d=>opt('day',d.o,d===day,fmt(addDays(d.o)),'chip')).join('')}</div>
+     <h3>Time</h3><div class="opts">${day.times.map(t=>opt('time',t.at,t===time,t.name,'chip')).join('')}</div>
+     <p class="fine">${who} likes to meet ${TIMES[likes(p)].when}.</p>`;
+  $('detail').innerHTML=`<div class="chathead"><button class="close" data-act="unmode" aria-label="Back to profile">‹</button>${face(p)}<div><h2>Meet ${who} first</h2><span class="fine">${PREF[pref(p)].title}</span></div><button class="close" data-act="back" aria-label="Close details">×</button></div>
+   <p class="fine chatnote">Invented cafés and estimated travel times. Nothing is sent to anyone.</p>
+   <div id="meetBody">${body}</div>
+   ${isFree(p)&&days.length?`<div class="meetfoot"><button class="primary" data-act="invite">Invite ${who} (demo)</button></div>`:''}`;
+  $('meetBody').scrollTop=top;
+  if(was){const b=$('detail').querySelector(`[data-pick="${was}"]`);if(b)b.focus({preventScroll:true});}}
+const cafeLayer=L.layerGroup().addTo(map);
+function drawCafes(){ // cafés show on the map while choosing one, and the chosen one stays while that profile is open
+  cafeLayer.clearLayers();
+  const p=P.find(x=>x.id===sel), m=p&&MEETS[p.id]; if(!p||(mode!=='meet'&&!m))return;
+  const c=mode==='meet'?choices(p):{spots:[{c:m.cafe}],spot:{c:m.cafe}}; if(mode==='meet'&&(!isFree(p)||!c.day))return;
+  const to=[c.spot.c.lat,c.spot.c.lng];
+  [S.venue,[p.lat,p.lng]].forEach(a=>L.polyline([a,to],{color:'#222325',weight:1.6,dashArray:'3 6',interactive:false}).addTo(cafeLayer));
+  c.spots.forEach(x=>{const on=x.c.id===c.spot.c.id;
+    const k=L.marker([x.c.lat,x.c.lng],{zIndexOffset:on?2400:1500,title:'',alt:`${x.c.name}, ${x.c.area}`,icon:L.divIcon({className:'pinbox',iconSize:[0,0],html:`<div class="cafepin${on?' on':''}">${CUP}<em class="name">${x.c.name}</em></div>`})}).addTo(cafeLayer);
+    if(mode==='meet')k.on('click',()=>{pick.cafe=x.c.id;drawDetail();drawCafes();});});}
+function meetBox(p){
+  const m=MEETS[p.id];
+  if(!m)return `<div class="pref">${CUP}<div><strong>${PREF[pref(p)].title}</strong><span class="fine">${pref(p)==='skip'?'You can still ask to meet at a café.':`At a café, best ${TIMES[likes(p)].when}.`}</span></div></div>`;
+  const late=m.day>=S.offset;
+  return `<div class="pref set">${CUP}<div><strong>Meeting first: ${fmt(addDays(m.day))}, ${m.time.name}</strong><span class="fine">${m.cafe.name}, ${m.cafe.area}. Sample meeting, nothing was sent.${late?' <b>This is not before your booking date, so please change it.</b>':''}</span><button class="link" data-act="meet">Change</button><button class="link" data-act="unmeet">Cancel meeting</button></div></div>`;}
+
 /* ---------- detail ---------- */
 function drawDetail(){
-  const p=P.find(x=>x.id===sel);if(!p)chatting=false;
-  $('detail').classList.toggle('chat',!!p&&chatting);
+  const p=P.find(x=>x.id===sel);if(!p)mode='';
+  document.querySelector('.mapwrap').classList.toggle('meeting',!!p&&mode==='meet');
+  $('detail').classList.toggle('chat',!!p&&!!mode);
   $('detail').hidden=!p;document.querySelector('.mapwrap').classList.toggle('open',!!p);
   if(!p){map.removeLayer(reach);return;}
   reach.setLatLng([p.lat,p.lng]).setRadius(p.travelKm*1000).addTo(map);
-  if(chatting){drawChat(p);return;}
+  if(mode==='meet'){drawMeet(p);return;}
+  if(mode==='chat'){drawChat(p);return;}
   const free=isFree(p), start=Math.max(0,S.offset-3);
   let cal='';for(let o=start;o<start+14;o++){const d=addDays(o);cal+=`<button data-day="${o}" class="${isFree(p,o)?'':'off'} ${o===S.offset?'cur':''}" aria-label="${fmt(d)}, ${isFree(p,o)?'free':'booked'}">${fmt(d,{weekday:'narrow'})}<b>${d.getDate()}</b></button>`;}
   let action;
@@ -263,11 +354,12 @@ function drawDetail(){
    ${p.kind==='solo'&&portrait(p)?`<p class="fine stock">Stock photo. The person shown is not this freelancer. <a href="${portrait(p).url}" target="_blank" rel="noopener">Photo by ${portrait(p).by}</a> on Unsplash.</p>`:p.kind==='solo'?'':'<p class="fine stock">Invented logo, not a real company.</p>'}
    <div class="signals"><div><span class="fine">Are they good?</span><strong>★ ${p.rating}</strong><span class="fine">${p.reviews} sample ratings</span></div>
    <div><span class="fine">Will it happen?</span><strong>${p.accept}% accepted</strong><span class="fine">replies in about ${reply(p.responds)}</span></div></div>
+   ${meetBox(p)}
    <dl><dt>${S.dur==='half'?'Half day, 4 hours':'Full day, 8 hours'}</dt><dd>${money(rate(p))}</dd>
    <dt>Travel, about ${mins(dist(p))} min each way</dt><dd>${travel(p)?money(travel(p)):'Included'}</dd>
    <dt class="total">Total for ${fmt(addDays(S.offset))}</dt><dd class="total">${money(total(p))}</dd></dl>
    ${action}
-   <button class="chatbtn" data-act="chat">${(CHATS[p.id]||[]).some(m=>m.me)?'Continue chat':'Chat'} with ${callName(p)}</button>
+   <div class="pair">${free&&!MEETS[p.id]?'<button class="secondary" data-act="meet">Meet first</button>':''}<button class="chatbtn" data-act="chat">${(CHATS[p.id]||[]).some(m=>m.me)?'Continue chat':'Chat'}</button></div>
    ${analytics(p)}
    <h3>Availability (tap a day)</h3><div class="cal">${cal}</div>
    <h3>Good to know</h3><dl><dt>Based around</dt><dd>${p.area}</dd><dt>Travels up to</dt><dd>${p.travelKm} km</dd><dt>Minimum booking</dt><dd>${p.minHours} hours</dd><dt>Speaks</dt><dd>${p.langs.join(', ')}</dd></dl>
@@ -321,8 +413,8 @@ function render(){
   ring.setLatLng(S.venue).setRadius(S.km*1000);you.setLatLng(S.venue);
   controls();drawList();drawDetail();drawPins();
 }
-function open(id){if(id!==sel)chatting=false;sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawList();drawPins();
-  if(!chatting){$('detail').scrollTop=0;$('detail').focus({preventScroll:true});}
+function open(id){if(id!==sel)mode='';sel=id;hover=null;if(held&&held.id!==id)held=null;drawDetail();drawList();drawPins();
+  if(!mode){$('detail').scrollTop=0;$('detail').focus({preventScroll:true});}
   const row=$('list').querySelector('.on');if(row&&!phone())row.scrollIntoView({block:'nearest'});
   showPin(P.find(p=>p.id===id));}
 const phone=()=>matchMedia('(max-width:820px)').matches;
@@ -330,7 +422,7 @@ function showPin(p){ // move the map only if the panel or an edge hides the pin
   const at=map.latLngToContainerPoint([p.lat,p.lng]), size=map.getSize(), panel=$('detail').getBoundingClientRect(), box=map.getContainer().getBoundingClientRect();
   const left=phone()?0:panel.right-box.left+12, bottom=phone()?panel.top-box.top:size.y, edge=phone()?25:50;
   if(at.x<left+60||at.x>size.x-60||at.y<edge||at.y>bottom-edge)map.panBy([at.x-(left+size.x)/2,at.y-bottom/2]);}
-function closePanel(){const id=sel;sel=null;chatting=false;held=null;render();const b=$('list').querySelector(`[data-id="${id}"]`);if(b)b.focus({preventScroll:true});}
+function closePanel(){const id=sel;sel=null;mode='';held=null;render();const b=$('list').querySelector(`[data-id="${id}"]`);if(b)b.focus({preventScroll:true});}
 function change(patch){Object.assign(S,patch);limit=60;if('offset' in patch||'dur' in patch)held=null;render();}
 
 /* ---------- events ---------- */
@@ -359,13 +451,17 @@ $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b)open(b.dataset.
 const setHover=id=>{if(id===hover)return;hover=id;drawPins();};
 $('list').onmouseover=e=>{const b=e.target.closest('[data-id]');setHover(b?b.dataset.id:null);};
 $('list').onmouseleave=()=>setHover(null);
-const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask]');if(!b)return;
+const act=e=>{const b=e.target.closest('[data-act],[data-day],[data-ask],[data-pick]');if(!b)return;
+  if(b.dataset.pick){const [k,v]=b.dataset.pick.split(':');pick[k]=k==='cafe'?v:+v;drawDetail();drawCafes();return;}
   if(b.dataset.ask){say(b.dataset.ask);if(!phone())$('chatText').focus({preventScroll:true});return;}
   if(b.dataset.day!==undefined){change({offset:+b.dataset.day});return;}
   const a=b.dataset.act;
   if(a==='back')closePanel();
   if(a==='chat')openChat();
-  if(a==='unchat')closeChat();
+  if(a==='unmode')closeMode();
+  if(a==='meet')openMeet();
+  if(a==='invite')invite();
+  if(a==='unmeet')cancelMeet();
   if(a==='hold'){held={id:sel,until:Date.now()+600000};drawDetail();}
   if(a==='confirm'){held.done=true;drawDetail();}
   if(a==='release'){held=null;drawDetail();}
@@ -410,7 +506,7 @@ $('intakeForm').onsubmit=e=>{e.preventDefault();
   if(!keep){S.area=area;S.venue=AREAS[area].slice();}
   map.invalidateSize();map.setView(S.venue,12);
   change({prof:document.querySelector('input[name=prof]:checked').value,offset:offsetOf($('iDate').value),dur:$('durHalf').checked?'half':'full'});};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){chatting?closeChat():closePanel();return;}intake.hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(sel&&intake.hidden&&cityStep.hidden){mode?closeMode():closePanel();return;}intake.hidden=true;}});
 
 /* keep the search when the page is updated */
 function boot(data){
