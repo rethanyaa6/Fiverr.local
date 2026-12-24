@@ -79,7 +79,14 @@ const initials=n=>n.split(' ').filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0
 const map=L.map('map',{preferCanvas:true,minZoom:10,maxZoom:17,zoomControl:false,attributionControl:true}).setView(S.venue,12);
 L.control.zoom({position:'bottomright'}).addTo(map);
 map.attributionControl.setPrefix('');
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
+const OSM='© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+const canDraw=()=>{const c=document.createElement('canvas');return !!(L.maplibreGL&&window.maplibregl&&(c.getContext('webgl2')||c.getContext('webgl')));};
+if(canDraw()){
+  L.maplibreGL({style:window.FL_STYLE,attributionControl:false}).addTo(map);
+  map.attributionControl.addAttribution('<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> '+OSM);
+}else{ /* no WebGL: plain OpenStreetMap images, turned grey in styles.css */
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:OSM}).addTo(map);
+}
 let drawn=null;
 function drawCity(){
   AREAS=ALL[S.city];
@@ -89,7 +96,7 @@ function drawCity(){
   $('fLang').innerHTML='<option value="">Any</option>'+langs.map(l=>`<option>${l}</option>`).join('');
 }
 
-const ring=L.circle(S.venue,{radius:S.km*1000,color:'#2563eb',weight:1.5,dashArray:'5 6',fillOpacity:.03,interactive:false}).addTo(map);
+const ring=L.circle(S.venue,{radius:S.km*1000,color:'#2563eb',weight:1.5,dashArray:'5 6',fill:false,interactive:false}).addTo(map);
 const reach=L.circle(S.venue,{radius:1,color:'#222325',weight:1.5,fillColor:'#222325',fillOpacity:.05,interactive:false});
 const you=L.marker(S.venue,{draggable:true,zIndexOffset:2000,title:'Your venue. Drag to move.',icon:L.divIcon({className:'pinbox',iconSize:[20,20],html:'<div class="you"></div>'})}).addTo(map);
 you.on('dragend',()=>{const ll=you.getLatLng();S.venue=[ll.lat,ll.lng];S.area='Dropped pin';S.bounds=null;render();});
